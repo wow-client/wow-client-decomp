@@ -1,5 +1,6 @@
 #include <cstdarg>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include "Engine/Source/Gx/Buffer.h"
 #include "Engine/Source/Gx/CGxDevice/CGxDevice.h"
@@ -9,6 +10,39 @@
 #include "Engine/Source/Tempest/C3Vector.h"
 #include "Engine/Source/Tempest/CImVector.h"
 #include "Engine/Source/Storm/H/storm.h"
+
+// Diagnostico opt-in (WOW_RENDER_DEBUG=1). Nao altera o jogo normal.
+static int32_t s_renderDebug = -1;
+static uint32_t s_renderDebugLines = 0;
+
+int32_t GxRenderDebugEnabled() {
+    if (s_renderDebug < 0) {
+        const char* value = getenv("WOW_RENDER_DEBUG");
+        s_renderDebug = value && value[0] && value[0] != '0';
+    }
+
+    return s_renderDebug;
+}
+
+void GxRenderDebugLog(const char* format, ...) {
+    if (!GxRenderDebugEnabled() || s_renderDebugLines >= 500000) {
+        return;
+    }
+
+    FILE* file = fopen("Logs\\render-debug.log", "a");
+
+    if (!file) {
+        return;
+    }
+
+    fprintf(file, "[%u] ", s_renderDebugLines++);
+    va_list args;
+    va_start(args, format);
+    vfprintf(file, format, args);
+    va_end(args);
+    fputc('\n', file);
+    fclose(file);
+}
 
 // STATIC: 0x00A2D57C
 static const uint32_t s_texelSize[GxTexFormats_Last] = { 0, 4, 4, 2, 2, 2, 2, 4, 4, 2, 4, 4, 4 };

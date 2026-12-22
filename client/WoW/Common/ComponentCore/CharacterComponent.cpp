@@ -1072,14 +1072,24 @@ void CCharacterComponent::PasteTransparent8Bit(HTEXTURECACHE texture, const BlpP
 
     for (uint32_t mip = srcMipLevel; mip < srcInfo.m_mipCount; mip++) {
         const uint8_t* src = static_cast<const uint8_t*>(TextureCacheGetMip(texture, mip));
-        const uint8_t* end = src + srcWidth * height;
-        const uint8_t* alpha = end;
+
+        if (!src) {
+            return;
+        }
+
+        // Um mip guarda srcWidth x mipHeight indices seguidos de um plano de alpha
+        // do mesmo tamanho; nunca ler alem disso.
+        const uint32_t mipHeight = (srcInfo.m_height >> mip) ? srcInfo.m_height >> mip : 1;
+        const uint32_t rows = height < mipHeight ? height : mipHeight;
+        const uint32_t columns = width < srcWidth ? width : srcWidth;
+        const uint8_t* end = src + srcWidth * rows;
+        const uint8_t* alpha = src + srcWidth * mipHeight;
         uint8_t* dst = reinterpret_cast<uint8_t*>(dstMips->m_mip[mip + dstMipOffset]) + dstStride * dstPos.y + 4 * dstPos.x;
 
         for (; src < end; src += srcWidth, alpha += srcWidth, dst += dstStride) {
             uint8_t* pixel = dst;
 
-            for (uint32_t x = 0; x < width; x++, pixel += 4) {
+            for (uint32_t x = 0; x < columns; x++, pixel += 4) {
                 const BlpPalPixel& color = pal[src[x]];
                 uint32_t a = alpha[x];
                 pixel[3] = 0xFF;
@@ -2050,6 +2060,10 @@ void CCharacterComponent::AddLink(CM2Model* parent, GEOCOMPONENTLINKS link, cons
     if (!texture) {
         model->Release();
         return;
+    }
+
+    if (GxRenderDebugEnabled()) {
+        GxRenderDebugLog("AddLink model=%s texturePath=%s texture=%p resolved=%s", modelPath, texturePath, texture, texture->m_filename);
     }
 
     model->ReplaceTexture(M2TEX_OBJECT_SKIN, texture);
@@ -3543,6 +3557,10 @@ void CCharacterComponent::GeosRenderPrep() {
 // VERIFY: f3bbc113 manual
 // OFFSET: 0x004EE0D0
 void CCharacterComponent::PrepSections() {
+    if (GxRenderDebugEnabled()) {
+        GxRenderDebugLog("CharPrep dirty=0x%X fmt=%d flags=0x%X dataFlags=0x%X", this->m_dirtySections, this->m_gxTexFormat, this->m_flags, this->m_data.m_flags);
+    }
+
     for (int32_t section = 0; section < NUM_COMPONENT_SECTIONS; section++) {
         if (!((1 << section) & this->m_dirtySections)) {
             continue;
@@ -4468,6 +4486,10 @@ void CCharacterComponent::UpdateItemHL(ITEM_SLOT itemSlot, const ItemDisplayInfo
 void CCharacterComponent::UpdateItemTU(ITEM_SLOT itemSlot, const ItemDisplayInfoRec* displayRec, bool apply) {
     int32_t layer = s_itemPriority[itemSlot][SECTION_TORSO_UPPER];
 
+    if (GxRenderDebugEnabled()) {
+        GxRenderDebugLog("CharItem TU slot=%d apply=%d layer=%d tex=%s", itemSlot, apply, layer, displayRec ? displayRec->m_texture[SECTION_TORSO_UPPER] : "");
+    }
+
     if (apply) {
         if (!this->UpdateTextureSlot(SECTION_TORSO_UPPER, displayRec, layer)) {
             return;
@@ -4485,6 +4507,10 @@ void CCharacterComponent::UpdateItemTU(ITEM_SLOT itemSlot, const ItemDisplayInfo
 // OFFSET: 0x004F0340
 void CCharacterComponent::UpdateItemTL(ITEM_SLOT itemSlot, const ItemDisplayInfoRec* displayRec, bool apply) {
     int32_t layer = s_itemPriority[itemSlot][SECTION_TORSO_LOWER];
+
+    if (GxRenderDebugEnabled()) {
+        GxRenderDebugLog("CharItem TL slot=%d apply=%d layer=%d tex=%s", itemSlot, apply, layer, displayRec ? displayRec->m_texture[SECTION_TORSO_LOWER] : "");
+    }
 
     if (apply) {
         if (!this->UpdateTextureSlot(SECTION_TORSO_LOWER, displayRec, layer)) {
@@ -5374,9 +5400,29 @@ bool CCharacterComponent::SkinNpc(const char* debug) {
     CStatus status;
     strcpy(s_pathEnd, this->m_data.m_npcSkinTexture);
     CGxTexFlags flags(GxTex_LinearMipNearest, 0, 0, 0, 0, 0, 1);
+
+    if (!SFile::FileExists(s_path)) {
+        if (GxRenderDebugEnabled()) {
+            GxRenderDebugLog("SkinNpc missing baked texture %s; usando composicao normal", s_path);
+        }
+
+        return false;
+    }
+
     CTexture* texture = TextureCreate(s_path, flags, &status, 0);
 
     if (!texture) {
+        return false;
+    }
+
+    if (!SStrCmpI(texture->m_filename, "SolidTexture", 260)) {
+        // TextureCreate devolveu o fallback solido: nao marcar o NPC como "skin pronta",
+        // senao o compositor normal e ignorado e o modelo inteiro fica preto.
+        if (GxRenderDebugEnabled()) {
+            GxRenderDebugLog("SkinNpc fallback solido para %s; usando composicao normal", s_path);
+        }
+
+        HandleClose(reinterpret_cast<HOBJECT>(texture));
         return false;
     }
 

@@ -7,6 +7,23 @@ de portes de funcoes fica em `symbols/wow.dbd` e no `git log`.
 Este arquivo existe apenas na `main` (branch de release). A `develop` recebe o
 trabalho em andamento e o historico detalhado.
 
+## [Unreleased] - correcoes de login e renderizacao
+
+- **Rede/login** (PR #124): restaurada a referencia da conexao entregue ao worker
+  de rede. O login nao trava mais em `AUTHENTICATING` e nao ha use-after-free ao
+  cancelar.
+- **MPQ/texturas** (PR #125): o limite de hardening da tabela de hash foi
+  elevado; o `common.MPQ` (131072 entradas) nao e mais descartado, o que
+  restaura texturas de criaturas, itens, personagem e sombra.
+- **Render** (PR #125): operacao de decal D3D9/D3D9Ex conforme o binario
+  original; composicao de textura do personagem por mip com clamp; embalagem de
+  combos M2 sem overflow; fallback procedural da sombra; cor na chave do cache
+  de texturas solidas.
+- **Realm Settings** (PR #123): o teste de conexao usa `%u` e o parser de
+  printf do Storm aceita o modificador `l` isolado.
+- Adicionada instrumentacao opt-in de render (`WOW_RENDER_DEBUG=1` gera
+  `Logs/render-debug.log`).
+
 ## [Unreleased] - code review (PR #3, branch `feature/code-review-normalization`)
 
 Revisao linha a linha do projeto (3 revisores: Engine, WoW, infraestrutura).

@@ -31,7 +31,9 @@
 #include "Engine/Source/Storm/H/storm.h"
 
 // HARDENING: limite máximo para tabelas de hash (valores maiores indicam arquivo corrompido/malicioso)
-static const uint32_t MAX_HASH_TABLE_SIZE = 65536;
+// O common.MPQ 3.3.5a tem 131072 entradas de hash; o limite antigo (65536)
+// fazia o arquivo inteiro ser descartado em InitializeTables.
+static const uint32_t MAX_HASH_TABLE_SIZE = 0x100000;
 
 // STATIC: 0x00AB7B8C
 Blizzard::Lock::Atomic System_SFile::s_nextArchiveId = { static_cast<int32_t>(0x80000000) };

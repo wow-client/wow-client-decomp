@@ -53,7 +53,10 @@ static int32_t ProbeRealmServer(const char* address) {
     }
 
     char service[8];
-    SStrPrintf(service, sizeof(service), "%lu", port);
+    // %u, nao %lu: com ordered printf ativo (Client.cpp) o vsnoprintf do Storm
+    // rejeita o modificador 'l' isolado e devolveria uma string vazia aqui,
+    // fazendo getaddrinfo resolver a porta 0 e o connect falhar (WSAEADDRNOTAVAIL).
+    SStrPrintf(service, sizeof(service), "%u", static_cast<uint32_t>(port));
     addrinfo hints = {};
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;

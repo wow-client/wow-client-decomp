@@ -892,14 +892,18 @@ void CM2Shared::ConvertTextureValuesToCombos() {
 
     uint8_t* tail = reinterpret_cast<uint8_t*>(this->m_data) + this->m_fileSize;
 
-    // HARDENING (#60): sempre apontar para dentro do bloco corrente
+    // Layout no fim do bloco: [textureCombos][textureTransformCombos].
+    // Recuar do fim para o inicio garante que cada array caiba na sua fatia e
+    // que os transforms nao sobrescrevam os combos (corrupcao de heap quando
+    // transformBytes > comboBytes).
+    if (transformBytes) {
+        tail -= transformBytes;
+        this->m_data->m_textureTransformCombos.Set(reinterpret_cast<uint16_t*>(tail));
+    }
+
     if (comboBytes) {
         tail -= comboBytes;
         this->m_data->m_textureCombos.Set(reinterpret_cast<uint16_t*>(tail));
-    }
-
-    if (transformBytes) {
-        this->m_data->m_textureTransformCombos.Set(reinterpret_cast<uint16_t*>(tail));
     }
 #else
     if (combos.m_count > this->m_data->m_textureCombos.m_count) {

@@ -1308,6 +1308,32 @@ void CGxDevice::MasterEnableSet(EGxMasterEnables state, int32_t enable) {
 
 // VERIFY: 5ca93879 auto
 // OFFSET: 0x00685F50
+static int32_t GxDebugRenderState(EGxRenderState which) {
+    if (which >= GxRs_Texture0 && which <= GxRs_Texture15) {
+        return 1;
+    }
+
+    if ((which >= GxRs_ColorOp0 && which <= GxRs_ColorOp7) || (which >= GxRs_AlphaOp0 && which <= GxRs_AlphaOp7)) {
+        return 1;
+    }
+
+    switch (which) {
+        case GxRs_MatDiffuse:
+        case GxRs_BlendingMode:
+        case GxRs_AlphaRef:
+        case GxRs_Lighting:
+        case GxRs_DepthTest:
+        case GxRs_DepthFunc:
+        case GxRs_DepthWrite:
+        case GxRs_ColorWrite:
+        case GxRs_Culling:
+            return 1;
+
+        default:
+            return 0;
+    }
+}
+
 void CGxDevice::RsSet(EGxRenderState which, void* value) {
     if (!this->m_context) {
         return;
@@ -1321,6 +1347,20 @@ void CGxDevice::RsSet(EGxRenderState which, void* value) {
 
     this->IRsDirty(which);
     state.m_value.m_data.p = value;
+
+    if (GxRenderDebugEnabled() && GxDebugRenderState(which)) {
+        if (which >= GxRs_Texture0 && which <= GxRs_Texture15) {
+            CGxTex* tex = static_cast<CGxTex*>(value);
+
+            if (tex) {
+                GxRenderDebugLog("RsSet tex%u ptr=%p %ux%u fmt=%d data=%d userArg=0x%p userFunc=%p", which - GxRs_Texture0, tex, tex->m_width, tex->m_height, tex->m_format, tex->m_dataFormat, tex->m_userArg, tex->m_userFunc);
+            } else {
+                GxRenderDebugLog("RsSet tex%u null", which - GxRs_Texture0);
+            }
+        } else {
+            GxRenderDebugLog("RsSet state %u ptr=%p", which, value);
+        }
+    }
 
     if (value && which >= GxRs_Texture0 && which <= GxRs_Texture15) {
         CGxTex* texId = static_cast<CGxTex*>(value);
@@ -1927,6 +1967,10 @@ void CGxDevice::RsSet(EGxRenderState which, int32_t value) {
     if (state.m_value.m_data.p != reinterpret_cast<void*>(static_cast<intptr_t>(value))) {
         this->IRsDirty(which);
         state.m_value.m_data.p = reinterpret_cast<void*>(static_cast<intptr_t>(value));
+
+        if (GxRenderDebugEnabled() && GxDebugRenderState(which)) {
+            GxRenderDebugLog("RsSet state %u = %d (0x%X)", which, value, value);
+        }
     }
 }
 

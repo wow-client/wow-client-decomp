@@ -204,6 +204,46 @@ static void ShadowModCallback(EGxTexCommand command, uint32_t width, uint32_t he
     }
 }
 
+// Fallback procedural para o ShadowBlob quando a BLP nao carrega.
+// Com blend Mod o RGB e o que escurece o chao: borda branca, centro escuro.
+static void ShadowBlobCallback(EGxTexCommand command, uint32_t width, uint32_t height, uint32_t depth, uint32_t mipLevel, void* userArg, uint32_t& texelStrideInBytes, const void*& texels) {
+    static CImVector s_blobTexels[32 * 32];
+
+    if (mipLevel != 0) {
+        return;
+    }
+
+    switch (command) {
+        case GxTex_Lock: {
+            for (uint32_t y = 0; y < height && y < 32; y++) {
+                for (uint32_t x = 0; x < width && x < 32; x++) {
+                    float dx = (static_cast<float>(x) + 0.5f) / static_cast<float>(width) * 2.0f - 1.0f;
+                    float dy = (static_cast<float>(y) + 0.5f) / static_cast<float>(height) * 2.0f - 1.0f;
+                    float distance = sqrtf(dx * dx + dy * dy);
+                    float strength = distance >= 1.0f ? 0.0f : 1.0f - distance;
+                    uint8_t value = static_cast<uint8_t>(255.0f - strength * strength * 235.0f);
+
+                    s_blobTexels[y * 32 + x].b = value;
+                    s_blobTexels[y * 32 + x].g = value;
+                    s_blobTexels[y * 32 + x].r = value;
+                    s_blobTexels[y * 32 + x].a = 0xFF;
+                }
+            }
+
+            break;
+        }
+
+        case GxTex_Latch: {
+            texelStrideInBytes = width * sizeof(CImVector);
+            texels = s_blobTexels;
+            break;
+        }
+
+        default:
+            break;
+    }
+}
+
 // VERIFY: a405a61e auto
 // OFFSET: 0x007E3980
 void ShadowSetLOD(int32_t lod) {
@@ -227,6 +267,15 @@ void ShadowInit() {
     CStatus status;
 
     s_shadowBlobTexture = TextureCreate("Textures\\ShadowBlob.blp", CGxTexFlags(), &status, 1);
+
+    if (!s_shadowBlobTexture || !SStrCmpI(s_shadowBlobTexture->m_filename, "SolidTexture", 260)) {
+        if (s_shadowBlobTexture) {
+            HandleClose(reinterpret_cast<HOBJECT>(s_shadowBlobTexture));
+        }
+
+        s_shadowBlobTexture = TextureCreate(32, 32, GxTex_Argb8888, GxTex_Argb8888, CGxTexFlags(), nullptr, ShadowBlobCallback, "ShadowBlobFallback", 0);
+    }
+
     s_shadowAddTexture = TextureCreate(FADETEX_WIDTH, FADETEX_HEIGHT, GxTex_Argb8888, GxTex_Argb8888, CGxTexFlags(), nullptr, ShadowAddCallback, "ShadowAdd", 0);
     s_shadowModTexture = TextureCreate(FADETEX_WIDTH, FADETEX_HEIGHT, GxTex_Argb8888, GxTex_Argb8888, CGxTexFlags(), nullptr, ShadowModCallback, "ShadowMod", 0);
     s_cvShadowLOD = CVar::Register("shadowLOD", "Unit shadow LOD", 1, "1", ShadowLODCallback, CATEGORY_GRAPHICS, false, nullptr, false);
@@ -339,6 +388,12 @@ void CWorldScene::RenderStreamingRequestDecal(CM2Model* model, const CAaBox* box
     color.g = 0xFF;
     color.r = 0xFF;
     color.a = static_cast<uint8_t>(static_cast<int32_t>(alpha * 255.0f + 0.5f));
+
+    if (GxRenderDebugEnabled()) {
+        CGxTex* tex = TextureGetGxTex(s_shadowBlobTexture, 0, nullptr);
+        GxRenderDebugLog("ShadowDecal model=%s box=(%.2f,%.2f,%.2f)-(%.2f,%.2f,%.2f) scale=%.3f alpha=%.3f blend=%d cop=%d aop=%d dfunc=%d tex=%p %ux%u fmt=%d ua=0x%p", model->m_shared->m_fileNameWithoutPath, bounds.b.x, bounds.b.y, bounds.b.z, bounds.t.x, bounds.t.y, bounds.t.z, scale, alpha, g_theGxDevicePtr->m_appRenderStates[GxRs_BlendingMode].m_value.m_data.i[0], g_theGxDevicePtr->m_appRenderStates[GxRs_ColorOp0].m_value.m_data.i[0], g_theGxDevicePtr->m_appRenderStates[GxRs_AlphaOp0].m_value.m_data.i[0], g_theGxDevicePtr->m_appRenderStates[GxRs_DepthFunc].m_value.m_data.i[0], tex, tex ? tex->m_width : 0, tex ? tex->m_height : 0, tex ? tex->m_format : -1, tex ? tex->m_userArg : nullptr);
+    }
+
     ProjectTex::Render2d(bounds, color, &projection, 0.5f, 0x220122, 0, scale);
     g_theGxDevicePtr->RsPop();
 }

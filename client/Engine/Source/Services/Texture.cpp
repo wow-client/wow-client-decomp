@@ -110,12 +110,22 @@ static TSExplicitList<CMipBitsCache, offsetof(CMipBitsCache, m_link)> s_mipBitsC
 // INLINED
 HASHKEY_TEXTUREFILE::HASHKEY_TEXTUREFILE() {
     this->m_filename = nullptr;
+    this->m_color = 0;
     this->m_anyTexFlags = 0;
 }
 
 // INLINED
 bool HASHKEY_TEXTUREFILE::operator==(const HASHKEY_TEXTUREFILE& key) const {
-    return !SStrCmpI(this->m_filename, key.m_filename, 260) && (this->m_anyTexFlags || key.m_anyTexFlags || this->m_texFlags == key.m_texFlags);
+    if (SStrCmpI(this->m_filename, key.m_filename, 260) || !(this->m_anyTexFlags || key.m_anyTexFlags || this->m_texFlags == key.m_texFlags)) {
+        return false;
+    }
+
+    // Texturas solidas compartilham o mesmo filename vazio; a cor faz parte da identidade.
+    if (!this->m_filename || !this->m_filename[0]) {
+        return this->m_color == key.m_color;
+    }
+
+    return true;
 }
 
 // INLINED
@@ -1190,6 +1200,10 @@ CGxTex* TextureAllocGxTex(EGxTexTarget target, uint32_t width, uint32_t height, 
 void FillInSolidTexture(const CImVector& color, CTexture* texture) {
     texture->m_gxTex = TextureAllocGxTex(GxTex_2d, 8, 8, 0, GxTex_Argb8888, CGxTexFlags(), reinterpret_cast<void*>(static_cast<uintptr_t>(*reinterpret_cast<const uint32_t*>(&color))), GxuUpdateSingleColorTexture, GxTex_Argb8888, texture->m_filename);
 
+    if (GxRenderDebugEnabled()) {
+        GxRenderDebugLog("SolidTexture gxTex=%p color=0x%08X filename=%s", texture->m_gxTex, *reinterpret_cast<const uint32_t*>(&color), texture->m_filename);
+    }
+
     if (color.a < 0xFE) {
         texture->m_flags &= ~1;
     } else {
@@ -1454,7 +1468,8 @@ CTexture* TextureCacheGetTexture(const CImVector& color) {
     HASHKEY_TEXTUREFILE key;
     key.m_filename = const_cast<char*>("");
     key.m_texFlags = texFlags;
-    CTexture* texture = s_textureCache.Ptr(*reinterpret_cast<const uint32_t*>(&color), key);
+    key.m_color = *reinterpret_cast<const uint32_t*>(&color);
+    CTexture* texture = s_textureCache.Ptr(key.m_color, key);
 
     if (!texture) {
         return nullptr;
@@ -1818,6 +1833,11 @@ int32_t PumpBlpTextureAsync(CTexture* texture, void* data) {
 
     if (!image.Source(data)) {
         texture->m_status.Add(STATUS_FATAL, "BLP Texture failure: \"%s\" invalid file version\n", texture->m_filename);
+
+        if (GxRenderDebugEnabled()) {
+            GxRenderDebugLog("BLP invalid header: %s", texture->m_filename);
+        }
+
         return 0;
     }
 
@@ -1846,6 +1866,11 @@ int32_t PumpBlpTextureAsync(CTexture* texture, void* data) {
     if (!image.LockChain2(texture->m_filename, pixelFormat, s_mipBits, texture->m_bestMip, 1)) {
         s_pumping = 0;
         texture->m_status.Add(STATUS_FATAL, "BLP Texture failure: \"%s\" decompression failed.\n", texture->m_filename);
+
+        if (GxRenderDebugEnabled()) {
+            GxRenderDebugLog("BLP decompression failed: %s fmt=%d mip=%u", texture->m_filename, pixelFormat, texture->m_bestMip);
+        }
+
         return 0;
     }
 
@@ -1888,6 +1913,11 @@ int32_t PumpBlpTextureAsync(CTexture* texture, void* data) {
         if (!texture->m_gxTex) {
             s_pumping = 0;
             texture->m_status.Add(STATUS_FATAL, "BLP Texture failure: \"%s\" allocating %dx%d texture failed.\n", texture->m_filename, faceWidth, height);
+
+            if (GxRenderDebugEnabled()) {
+                GxRenderDebugLog("Gx texture alloc failed: %s %ux%u fmt=%d", texture->m_filename, faceWidth, height, texture->m_gxTexFormat);
+            }
+
             return 0;
         }
 
@@ -2183,6 +2213,12 @@ CTexture* CreateBlpSync(const char* fileName, char* extension, uint32_t flags, C
             SErrSetLastError(STORM_ERROR_FILE_NOT_FOUND);
         }
 
+        if (GxRenderDebugEnabled()) {
+            char error[256];
+            SErrGetErrorStr(SErrGetLastError(), error, sizeof(error));
+            GxRenderDebugLog("Texture open failed (sync): %s err=%u %s", fileName, SErrGetLastError(), error);
+        }
+
         return nullptr;
     }
 
@@ -2232,6 +2268,12 @@ CTexture* CreateBlpAsync(char* extension, const char* fileName, uint32_t flags, 
     if (!SFile::OpenEx(nullptr, fileName, (flags >> 1) & 1, &file)) {
         if (!SErrGetLastError()) {
             SErrSetLastError(STORM_ERROR_FILE_NOT_FOUND);
+        }
+
+        if (GxRenderDebugEnabled()) {
+            char error[256];
+            SErrGetErrorStr(SErrGetLastError(), error, sizeof(error));
+            GxRenderDebugLog("Texture open failed (async): %s err=%u %s", fileName, SErrGetLastError(), error);
         }
 
         return nullptr;
@@ -2430,7 +2472,8 @@ void TextureCacheNewTexture(CTexture* texture, const CImVector& color) {
     HASHKEY_TEXTUREFILE key;
     key.m_filename = const_cast<char*>("");
     key.m_texFlags = texFlags;
-    s_textureCache.Insert(texture, *reinterpret_cast<const uint32_t*>(&color), key);
+    key.m_color = *reinterpret_cast<const uint32_t*>(&color);
+    s_textureCache.Insert(texture, key.m_color, key);
 }
 
 // VERIFY: 875e1f5e auto
@@ -2616,6 +2659,10 @@ CTexture* TextureCreate(const char* fileName, CGxTexFlags texFlags, CStatus* sta
             TextureCacheNewTexture(fallback, requested);
             return fallback;
         }
+    }
+
+    if (GxRenderDebugEnabled()) {
+        GxRenderDebugLog("Texture fallback solido preto: %s", fileName);
     }
 
     // Keep a missing texture from painting a solid green debug surface over large M2 geometry.

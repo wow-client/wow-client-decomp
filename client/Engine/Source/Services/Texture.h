@@ -40,7 +40,8 @@ class CGxTexCache {
 struct HASHKEY_TEXTUREFILE {
     /* 0000 */ char* m_filename;
     /* 0004 */ CGxTexFlags m_texFlags;
-    /* 0008 */ uint32_t m_anyTexFlags : 1;
+    /* 0008 */ uint32_t m_color;
+    /* 000C */ uint32_t m_anyTexFlags : 1;
 
     HASHKEY_TEXTUREFILE();
     bool operator==(const HASHKEY_TEXTUREFILE& key) const;

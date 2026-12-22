@@ -420,11 +420,18 @@ void CM2SceneRender::DrawBatch() {
     this->m_curBatch = element->m_batch;
     this->m_curSkinSection = element->m_skinSection;
     this->m_curMaterial = &this->m_data->m_materials[this->m_curBatch->m_materialIndex];
+
     element->m_effect->SetCurrent();
 
     this->SetupLighting();
     this->SetupMaterial();
     this->SetupTextures();
+
+    if (GxRenderDebugEnabled()) {
+        CGxTex* t0 = static_cast<CGxTex*>(g_theGxDevicePtr->m_appRenderStates[GxRs_Texture0].m_value.m_data.p);
+        CGxTex* t1 = static_cast<CGxTex*>(g_theGxDevicePtr->m_appRenderStates[GxRs_Texture1].m_value.m_data.p);
+        GxRenderDebugLog("M2 batch model=%s type=%u b=%u sec=%u blend=%u mflags=0x%X tc=%u combo=%u coord=%u xf=%u alpha=%.3f op0=%d/%d t0=%p %ux%u/%d ua0=0x%p t1=%p %ux%u/%d ua1=0x%p", this->m_curModel->m_shared->m_fileNameWithoutPath, this->m_curType, element->m_index, this->m_curSkinSection->m_skinSectionId, this->m_curMaterial->m_blendMode, this->m_curMaterial->m_flags, this->m_curBatch->m_textureCount, this->m_curBatch->m_textureComboIndex, this->m_curBatch->m_textureCoordComboIndex, this->m_curBatch->m_textureTransformComboIndex, element->m_alpha, g_theGxDevicePtr->m_appRenderStates[GxRs_ColorOp0].m_value.m_data.i[0], g_theGxDevicePtr->m_appRenderStates[GxRs_AlphaOp0].m_value.m_data.i[0], t0, t0 ? t0->m_width : 0, t0 ? t0->m_height : 0, t0 ? t0->m_format : -1, t0 ? t0->m_userArg : nullptr, t1, t1 ? t1->m_width : 0, t1 ? t1->m_height : 0, t1 ? t1->m_format : -1, t1 ? t1->m_userArg : nullptr);
+    }
 
     if (CShaderEffect::s_enableShaders && (this->m_curType != this->m_prevType || this->m_curModel != this->m_prevModel || this->m_curSkinSection->m_boneComboIndex != this->m_prevSkinSection->m_boneComboIndex)) {
         float* constants = g_theGxDevicePtr->ShaderConstantsLock(GxSh_Vertex) + 31 * 4;
@@ -561,6 +568,12 @@ void CM2SceneRender::DrawBatchProj() {
     this->SetupTextures();
     this->SetupLighting();
     this->SetupMaterial();
+
+    if (GxRenderDebugEnabled()) {
+        CGxTex* t0 = static_cast<CGxTex*>(g_theGxDevicePtr->m_appRenderStates[GxRs_Texture0].m_value.m_data.p);
+        CGxTex* t1 = static_cast<CGxTex*>(g_theGxDevicePtr->m_appRenderStates[GxRs_Texture1].m_value.m_data.p);
+        GxRenderDebugLog("M2 projected model=%s b=%u sec=%u box=(%.2f,%.2f,%.2f)-(%.2f,%.2f,%.2f) blend=%u mflags=0x%X alpha=%.3f t0=%p %ux%u/%d ua0=0x%p t1=%p %ux%u/%d ua1=0x%p", this->m_curModel->m_shared->m_fileNameWithoutPath, element->m_index, this->m_curSkinSection->m_skinSectionId, box.b.x, box.b.y, box.b.z, box.t.x, box.t.y, box.t.z, this->m_curMaterial->m_blendMode, this->m_curMaterial->m_flags, element->m_alpha, t0, t0 ? t0->m_width : 0, t0 ? t0->m_height : 0, t0 ? t0->m_format : -1, t0 ? t0->m_userArg : nullptr, t1, t1 ? t1->m_width : 0, t1 ? t1->m_height : 0, t1 ? t1->m_format : -1, t1 ? t1->m_userArg : nullptr);
+    }
 
     CShaderEffect* effect;
 

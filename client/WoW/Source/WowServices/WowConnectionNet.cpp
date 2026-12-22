@@ -138,6 +138,9 @@ void WowConnectionNet::SignalWorker(WowConnection* connection, uint32_t flags) {
         worker.m_lock.Enter();
 
         if (!worker.m_connection) {
+            // O worker usa a conexao e chama Release() ao terminar (RunWorker);
+            // segurar a referencia correspondente evita use-after-free.
+            connection->m_refCount.Increment();
             worker.m_connection = connection;
             worker.m_lock.Leave();
             worker.m_event.Set();

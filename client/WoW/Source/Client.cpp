@@ -1425,8 +1425,18 @@ static void OpenArchives() {
         bool available = (availability & s_archives[i].m_unk08) != 0;
         bool allowed = !SFile::IsTrial() || s_archives[i].m_unk04 != 2;
 
+        if (GxRenderDebugEnabled()) {
+            GxRenderDebugLog("Archive candidate %s optional=%d available=%d allowed=%d priority=%d slot=%u", s_archives[i].m_name, optional, available, allowed, basePriority, slot);
+        }
+
         if (allowed && available) {
-            if (!OpenArchiveWithRetry(s_archives[i].m_name, basePriority, slot, locale) && !optional) {
+            bool opened = OpenArchiveWithRetry(s_archives[i].m_name, basePriority, slot, locale);
+
+            if (GxRenderDebugEnabled()) {
+                GxRenderDebugLog("Archive %s opened=%d priority=%d slot=%u err=%u", s_archives[i].m_name, opened, basePriority, slot, SErrGetLastError());
+            }
+
+            if (!opened && !optional) {
                 char path[260];
                 SStrPrintf(path, sizeof(path), "%s%s", s_dataDirectories[0], s_archives[i].m_name);
 

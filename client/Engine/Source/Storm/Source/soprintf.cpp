@@ -98,12 +98,12 @@ static int32_t ParseFormatSpecifier(const char** format, ArgumentSize* size, int
             result = 1;
             break;
         case 'l':
-            if (*curr != 'l') {
-                return -1;
+            // "l" isolado = long 32-bit (tamanho de int no Windows); "ll" = 64-bit.
+            if (*curr == 'l') {
+                curr++;
+                *size = e_longLongSized;
             }
 
-            curr++;
-            *size = e_longLongSized;
             continue;
         default:
             return -1;

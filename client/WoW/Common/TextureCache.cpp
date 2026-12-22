@@ -5,6 +5,7 @@
 #include "Engine/Source/Base/ObjectAlloc.h"
 #include "Engine/Source/BLPFile/blp.h"
 #include "Engine/Source/BlizzardCore/SFile2-Core.h"
+#include "Engine/Source/Gx/Gx.h"
 #include "Engine/Source/Services/AsyncFile.h"
 #include "Engine/Source/Services/Texture.h"
 #include "Engine/Source/Services/Types.h"
@@ -60,6 +61,10 @@ int32_t CACHEENTRY::LoadTexture() {
     }
 
     if (!file) {
+        if (GxRenderDebugEnabled()) {
+            GxRenderDebugLog("TextureCache open failed: %s err=%u", this->m_fileName, SErrGetLastError());
+        }
+
         this->m_loadFailed = 1;
         return 0;
     }
