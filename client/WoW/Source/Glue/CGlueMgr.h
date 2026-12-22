@@ -199,6 +199,9 @@ class CGlueMgr {
     static void SurveySendResults();
     static void UpdateCurrentScreen(const char* screen);
     static void UpdateWaitQueue(int32_t position);
+    static void OpenRealmConfigWindow();
+    static void SetRealmListServer(const char* address);
+    static const char* GetRealmListServer();
 };
 
 extern const uint8_t InterfaceKey[256];

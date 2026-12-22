@@ -1,6 +1,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <cstdlib>
 #include "Engine/Source/BlizzardCore/SFile2-Core.h"
 #include "Engine/Source/BLPFile/blp.h"
 #include "Engine/Source/Event/Event.h"
@@ -1202,6 +1203,52 @@ void FillInSolidTexture(const CImVector& color, CTexture* texture) {
     texture->m_gxHeight = 8;
     texture->m_gxTexFlags = CGxTexFlags();
     SStrCopy(texture->m_filename, "SolidTexture", 260);
+}
+
+void UpdateMissingEffectTexture(EGxTexCommand command, uint32_t width, uint32_t height, uint32_t, uint32_t, void* userArg, uint32_t& texelStrideInBytes, const void*& texels) {
+    static CImVector snowTexels[16 * 16];
+    static CImVector mistTexels[16 * 16];
+    static CImVector breathTexels[128 * 128];
+    const uint32_t kind = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(userArg));
+    CImVector* pixels = kind == 1 ? snowTexels : (kind == 3 ? breathTexels : mistTexels);
+
+    if (command == GxTex_Lock) {
+        for (uint32_t y = 0; y < height; y++) {
+            for (uint32_t x = 0; x < width; x++) {
+                uint8_t alpha = 0;
+                uint8_t blue = 255;
+                uint8_t green = 255;
+                uint8_t red = 255;
+
+                if (kind == 1) {
+                    const int32_t dx = static_cast<int32_t>(x * 2) - 15;
+                    const int32_t dy = static_cast<int32_t>(y * 2) - 15;
+                    const bool center = dx >= -3 && dx <= 3 && dy >= -3 && dy <= 3;
+                    const bool arms = (dx == 0 && abs(dy) <= 13) || (dy == 0 && abs(dx) <= 13) ||
+                                      (abs(dx) == abs(dy) && abs(dx) <= 9);
+                    alpha = center ? 255 : (arms ? 210 : 0);
+                } else {
+                    const uint32_t localX = kind == 3 ? x % 16 : x;
+                    const uint32_t localY = kind == 3 ? y % 16 : y;
+                    const int32_t dx = static_cast<int32_t>(localX * 2) - 15;
+                    const int32_t dy = static_cast<int32_t>(localY * 2) - 15;
+                    const int32_t distanceSquared = dx * dx + dy * dy;
+                    const int32_t radiusSquared = 225;
+                    alpha = distanceSquared < radiusSquared
+                        ? static_cast<uint8_t>((radiusSquared - distanceSquared) * (kind == 3 ? 220 : 150) / radiusSquared)
+                        : 0;
+                    blue = 255;
+                    green = kind == 3 ? 248 : 236;
+                    red = kind == 3 ? 235 : 205;
+                }
+
+                pixels[y * width + x] = CImVector(blue, green, red, alpha);
+            }
+        }
+    } else if (command == GxTex_Latch) {
+        texelStrideInBytes = width * sizeof(CImVector);
+        texels = pixels;
+    }
 }
 
 // VERIFY: f77dd4dd manual
@@ -2538,5 +2585,39 @@ CTexture* TextureCreate(const char* fileName, CGxTexFlags texFlags, CStatus* sta
 
     TextureReportLoadError("texture", fileName, status);
 
-    return TextureCreateSolid(*reinterpret_cast<const CImVector*>(&s_defaultColor));
+    // Keep the 128x128 animated atlas layout expected by the dragon's breath particles.
+    uint32_t effectKind = 0;
+    if (!SStrCmpI(fileName, "PARTICLES\\SNOW1.BLP", STORM_MAX_STR)) {
+        effectKind = 1;
+    } else if (!SStrCmpI(fileName, "SPELLS\\T_VFX_FIRE_ANIM02_128_DESAT.BLP", STORM_MAX_STR)) {
+        effectKind = 3;
+    } else if (!SStrCmpI(fileName, "PARTICLES\\DUST3X.BLP", STORM_MAX_STR) ||
+               !SStrCmpI(fileName, "SPELLS\\T_VFX_", 13)) {
+        effectKind = 2;
+    }
+
+    if (effectKind) {
+        const uint32_t effectTextureSize = effectKind == 3 ? 128 : 16;
+        CTexture* fallback = TextureCreate(
+            GxTex_2d,
+            effectTextureSize,
+            effectTextureSize,
+            0,
+            GxTex_Argb8888,
+            GxTex_Argb8888,
+            requested,
+            reinterpret_cast<void*>(static_cast<uintptr_t>(effectKind)),
+            UpdateMissingEffectTexture,
+            fileName,
+            0);
+
+        if (fallback) {
+            fallback->m_flags &= ~1;
+            TextureCacheNewTexture(fallback, requested);
+            return fallback;
+        }
+    }
+
+    // Keep a missing texture from painting a solid green debug surface over large M2 geometry.
+    return TextureCreateSolid(CImVector(0, 0, 0, 0));
 }

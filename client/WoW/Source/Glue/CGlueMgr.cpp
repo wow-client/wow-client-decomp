@@ -50,6 +50,7 @@
 #include "WoW/Source/Glue/CWOWClientStatus.h"
 #include "WoW/Source/Glue/GlueMgr.h"
 #include "WoW/Source/Glue/RealmList.h"
+#include "WoW/Source/Glue/RealmConfig.h"
 #include "WoW/Source/LoadingScreen.h"
 #include "WoW/Source/Net/Types.h"
 #include "WoW/Source/SoundInterface/SoundInterface2.h"
@@ -710,6 +711,7 @@ void CGlueMgr::Resume() {
     CharSelectRegisterScriptFunctions();
     CharacterCreateRegisterScriptFunctions();
     RealmListRegisterScriptFunctions();
+    RealmConfigRegisterScriptFunctions();
     SI2::RegisterScriptFunctions();
     AccountMsg_RegisterScriptFunctions();
     CGVideoOptions::RegisterScriptFunctions();
@@ -718,6 +720,7 @@ void CGlueMgr::Resume() {
 
     CCharacterSelection::Initialize();
     CCharacterCreation::Initialize();
+    CRealmConfig::Initialize();
 
     OsCreateDirectory("Logs", 0);
     CWOWClientStatus status("Logs\\GlueXML.log");
@@ -759,6 +762,7 @@ void CGlueMgr::Resume() {
 #endif
 
             FrameScript_SignalEvent(GLUE_EVENT_FRAMES_LOADED, nullptr);
+            CRealmConfig::InstallOptionsUI();
             CGlueMgr::InitializeFFX();
 
             ClientServices::SetMessageHandler(SMSG_CHARACTER_RENAME_RESULT, CGlueMgr::OnCharRenameResult, nullptr);
@@ -1680,6 +1684,7 @@ void CGlueMgr::Suspend() {
     CharSelectUnregisterScriptFunctions();
     CharacterCreateUnregisterScriptFunctions();
     RealmListUnregisterScriptFunctions();
+    RealmConfigUnregisterScriptFunctions();
     SI2::UnregisterScriptFunctions();
     AccountMsg_UnregisterScriptFunctions();
     CGVideoOptions::UnregisterScriptFunctions();
@@ -1708,6 +1713,7 @@ void CGlueMgr::Shutdown() {
     CKBPage::Shutdown();
     CKBSystem::Shutdown();
     CRealmList::Shutdown();
+    CRealmConfig::Shutdown();
     CGlueMgr::Suspend();
     CGlueMgr::m_initialized = 0;
     EventUnregister(EVENT_ID_IDLE, CGlueMgr::Idle);
@@ -2585,4 +2591,19 @@ int32_t CGlueMgr::OnKickReasonMsg(void* param, NETMESSAGE msgId, uint32_t time, 
 
     s_disconnectReason = reason;
     return 1;
+}
+
+// Helper function to open realm config window
+void CGlueMgr::OpenRealmConfigWindow() {
+    CRealmConfig::OpenRealmConfigWindow();
+}
+
+// Helper function to set realm list server
+void CGlueMgr::SetRealmListServer(const char* address) {
+    CRealmConfig::SetRealmListServer(address);
+}
+
+// Helper function to get realm list server
+const char* CGlueMgr::GetRealmListServer() {
+    return CRealmConfig::GetRealmListServer();
 }
