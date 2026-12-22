@@ -38,8 +38,9 @@ Cada trilha é uma ordem sugerida. Você não precisa ler tudo.
 3. [Processo de port e engenharia reversa](arquitetura/processo-de-port.md)
 4. [Arquivos e MPQ](subsistemas/arquivos-mpq.md)
 5. [Renderização](subsistemas/renderizacao.md)
-6. [Áudio](subsistemas/audio.md)
-7. [Banco de dados e DBC](subsistemas/banco-de-dados.md)
+6. [Migração para Vulkan e portabilidade](vulkan-migracao.md)
+7. [Áudio](subsistemas/audio.md)
+8. [Banco de dados e DBC](subsistemas/banco-de-dados.md)
 
 ### 3. Desenvolvedor de jogo
 
@@ -68,6 +69,7 @@ Cada trilha é uma ordem sugerida. Você não precisa ler tudo.
 | [arquitetura/processo-de-port.md](arquitetura/processo-de-port.md) | Ciclo de portar uma função, validar e registrar | engine |
 | [subsistemas/arquivos-mpq.md](subsistemas/arquivos-mpq.md) | MPQ, SFile, arquivos virtuais, assinaturas | engine |
 | [subsistemas/renderizacao.md](subsistemas/renderizacao.md) | Gx, D3D9/OpenGL, M2, WMO, terreno, fontes | engine |
+| [vulkan-migracao.md](vulkan-migracao.md) | Estudo da migração para Vulkan e portabilidade (Windows, Linux, macOS Intel/M) | engine |
 | [subsistemas/ui-e-framescript.md](subsistemas/ui-e-framescript.md) | Frames, XML, Lua 5.1, bindings | jogo |
 | [subsistemas/rede-e-protocolo.md](subsistemas/rede-e-protocolo.md) | Auth 3724, world 8085, SRP6, opcodes | jogo |
 | [subsistemas/audio.md](subsistemas/audio.md) | SoundEngine, SoundInterface2, backends | engine |

@@ -109,7 +109,9 @@ antes de depender de um release automático.
 
 `12-substituicao-dlls-proprietarias.md` descreve um cliente "fora do Windows".
 O build atual é **Windows-only** por decisão do `CMakeLists.txt`. O documento é
-um plano, não um estado.
+um plano, não um estado. O estudo atual de portabilidade e Vulkan está em
+[vulkan-migracao.md](../vulkan-migracao.md), que complementa (não substitui) o
+plano de substituição de DLLs.
 
 ## 4. Como decidir o que ler
 
