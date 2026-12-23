@@ -75,6 +75,35 @@ jobs:
       - name: Configure (Ninja + compile_commands + Coverage)
         run: cmake -S client -B build/sonar -G Ninja -DCMAKE_BUILD_TYPE=Coverage -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DENABLE_TESTS=ON
 
+      # Em PR, analisa apenas as unidades de compilacao dos arquivos alterados.
+      # O basearquivo completo continua sendo analisado em push de develop.
+      - name: Filtrar compile_commands para arquivos alterados (PR)
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          $db = Get-Content build/sonar/compile_commands.json -Raw | ConvertFrom-Json
+          $changed = git diff --name-only "$env:BASE_SHA...HEAD"
+
+          if (-not $changed) {
+            Write-Host "Sem arquivos alterados; mantendo banco completo."
+            exit 0
+          }
+
+          $filtered = @($db | Where-Object {
+            $file = $_.file -replace '\\', '/'
+            $changed | Where-Object { $file.EndsWith(($_ -replace '\\', '/')) }
+          })
+
+          if ($filtered.Count -eq 0) {
+            Write-Host "Nenhuma unidade de compilacao corresponde aos arquivos alterados; mantendo banco completo."
+            exit 0
+          }
+
+          ConvertTo-Json -InputObject ([object[]]$filtered) -Depth 10 | Set-Content build/sonar/compile_commands.json
+          Write-Host "compile_commands reduzido: $($db.Count) -> $($filtered.Count) entradas"
+
       - name: Build (Ninja) + Tests
         run: cmake --build build/sonar --parallel
 
