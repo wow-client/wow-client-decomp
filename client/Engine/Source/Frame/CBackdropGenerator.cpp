@@ -319,7 +319,7 @@ void CBackdropGenerator::SetOutput(CSimpleFrame* frame) {
         texture->SetPoint(FRAMEPOINT_BOTTOMLEFT, frame, FRAMEPOINT_BOTTOMLEFT, this->m_insetLeft, this->m_insetBottom, 0);
         texture->SetPoint(FRAMEPOINT_BOTTOMRIGHT, frame, FRAMEPOINT_BOTTOMRIGHT, -this->m_insetRight, this->m_insetTop, 0);
         texture->Resize(0);
-        texture->SetTexture(this->m_bgFile.m_str ? this->m_bgFile.m_str : "", this->m_tile, 0, CSimpleTexture::s_textureFilterMode, ImageMode_Normal);
+        texture->SetTexture(this->m_bgFile.m_str, this->m_tile, 0, CSimpleTexture::s_textureFilterMode, ImageMode_Normal);
     }
 
     if (this->m_pieces & LEFTSIDE) {

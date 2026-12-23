@@ -107,6 +107,17 @@ static TSExplicitList<CGxTexCache, offsetof(CGxTexCache, m_link)> s_gxTexCache[6
 // STATIC: 0x00B49E88
 static TSExplicitList<CMipBitsCache, offsetof(CMipBitsCache, m_link)> s_mipBitsCache[6][6][2];
 
+// Loga falha de abertura de textura (opt-in via WOW_RENDER_DEBUG).
+static void LogTextureOpenFailed(const char* mode, const char* fileName) {
+    if (!GxRenderDebugEnabled()) {
+        return;
+    }
+
+    char error[256];
+    SErrGetErrorStr(SErrGetLastError(), error, sizeof(error));
+    GxRenderDebugLog("Texture open failed (%s): %s err=%u %s", mode, fileName, SErrGetLastError(), error);
+}
+
 // INLINED
 HASHKEY_TEXTUREFILE::HASHKEY_TEXTUREFILE() {
     this->m_filename = nullptr;
@@ -2213,11 +2224,7 @@ CTexture* CreateBlpSync(const char* fileName, char* extension, uint32_t flags, C
             SErrSetLastError(STORM_ERROR_FILE_NOT_FOUND);
         }
 
-        if (GxRenderDebugEnabled()) {
-            char error[256];
-            SErrGetErrorStr(SErrGetLastError(), error, sizeof(error));
-            GxRenderDebugLog("Texture open failed (sync): %s err=%u %s", fileName, SErrGetLastError(), error);
-        }
+        LogTextureOpenFailed("sync", fileName);
 
         return nullptr;
     }
@@ -2270,11 +2277,7 @@ CTexture* CreateBlpAsync(char* extension, const char* fileName, uint32_t flags, 
             SErrSetLastError(STORM_ERROR_FILE_NOT_FOUND);
         }
 
-        if (GxRenderDebugEnabled()) {
-            char error[256];
-            SErrGetErrorStr(SErrGetLastError(), error, sizeof(error));
-            GxRenderDebugLog("Texture open failed (async): %s err=%u %s", fileName, SErrGetLastError(), error);
-        }
+        LogTextureOpenFailed("async", fileName);
 
         return nullptr;
     }

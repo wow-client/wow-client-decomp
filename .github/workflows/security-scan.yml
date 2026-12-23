@@ -56,10 +56,13 @@ jobs:
           Write-Host "Artefato: $exe ($((Get-Item $exe).Length) bytes)"
           Write-Host "SHA256: $($hash.Hash)"
           "WOWCLIENT_SHA256=$($hash.Hash)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          # Grava o checksum num arquivo; antes o artifact "sha256" subia o .exe.
+          "$($hash.Hash.ToLowerInvariant())  WowClient64.exe" |
+            Out-File -FilePath 'WowClient64.exe.sha256' -Encoding ascii
 
       - name: Upload checksum
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: wowclient-sha256
-          path: client/bin/Win/WowClient64.exe
+          path: WowClient64.exe.sha256
           if-no-files-found: error

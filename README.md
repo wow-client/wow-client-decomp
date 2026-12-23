@@ -69,7 +69,7 @@ Ver `docs/sonar-critical-files.md` para entender quais arquivos são críticos.
 
 ## Build
 
-Pré-requisitos: Visual Studio 2022 (workload C++), CMake 3.10+ (recomendado
+Pré-requisitos: Visual Studio 2022 (workload C++), CMake 3.21+ (recomendado
 CMake 3.31 para third-party antigo), NASM e `DivxDecoder.dll` do cliente
 original apenas para Win32.
 
@@ -97,6 +97,11 @@ Nenhum dado de jogo, MPQ, DLL proprietária, credencial ou artefato de build é
 versionado - ver `.gitignore`.
 
 ## Documentação
+
+**Índice principal e trilhas de leitura: [`docs/README.md`](docs/README.md).**
+
+Documentos de referência (alguns históricos; status em
+`docs/referencia/acervo-legado.md`):
 
 - `docs/00-overview.md` - identidade do alvo e inventário
 - `docs/01-pe-layout.md` - seções e imports do PE

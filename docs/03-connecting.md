@@ -28,9 +28,11 @@ SET realmList "10.1.2.16"
 
 ## Credenciais
 
-- Login: `admin` / `<senha padrão informada pelo usuário>` (não versionada).
-- **Trocar a senha** no console do worldserver:
-  `account set password admin <nova> <nova>`
+- Use uma conta de teste criada no servidor. Conta, senha e token **não** são
+  documentados nem versionados.
+- A troca de senha é feita no console do worldserver pelo operador do servidor.
+- Guia atualizado, sem credenciais:
+  [`guias/conexao-com-servidor.md`](guias/conexao-com-servidor.md).
 
 ## Evidência do teste
 

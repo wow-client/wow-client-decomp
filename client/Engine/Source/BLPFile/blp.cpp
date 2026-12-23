@@ -125,6 +125,8 @@ void CBLPFile::DecompPalFastPath(uint8_t* out, const void* in, uint32_t count) {
 
     for (uint32_t i = count; i; i--) {
         *pixels = this->m_header.m_extended.m_palette[*indices];
+        // Fiel ao original (0x006AE990): le indices[count], que no BLP2 paletizado
+        // com alpha e o primeiro byte do plano de alpha logo apos os indices.
         pixels->m_pad = indices[count];
         pixels++;
         indices++;

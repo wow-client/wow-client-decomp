@@ -1,10 +1,9 @@
 name: Version
 
+# DESATIVADO automaticamente: a versao de release agora vem do CHANGELOG.md
+# em release-main.yml (push para main). Este workflow fica apenas para uso
+# manual/legado do esquema vX.YY.ZZ. Ver docs/ci-cd-review.md.
 on:
-  workflow_run:
-    workflows: [Security Scan]
-    types: [completed]
-    branches: [develop]
   workflow_dispatch:
 
 permissions:
@@ -83,4 +82,5 @@ jobs:
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ needs.tag.outputs.tag }}
-      pr_number: ${{ github.event.workflow_run.pull_requests[0].number || '' }}
+      # Sem workflow_run (agora manual), nao ha PR para checar aprovacao.
+      pr_number: ''

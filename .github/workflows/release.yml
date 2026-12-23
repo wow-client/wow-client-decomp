@@ -1,8 +1,8 @@
 name: Release
 
+# Sem gatilho de push de tag: a release oficial nasce em release-main.yml
+# (push para main). Este workflow fica para chamada reutilizavel e dispatch manual.
 on:
-  push:
-    tags: ['v*']
   workflow_call:
     inputs:
       tag:
@@ -80,11 +80,14 @@ jobs:
           ref: ${{ inputs.tag || github.ref_name }}
           fetch-depth: 0
 
-      - name: Configure
-        run: cmake -S client -B build/x64 -G "Visual Studio 17 2022" -A x64
+      - name: Configure (Release + testes)
+        run: cmake -S client -B build/x64 -G "Visual Studio 17 2022" -A x64 -DENABLE_TESTS=ON
 
-      - name: Build WowClient
-        run: cmake --build build/x64 --config Release --target WowClient --parallel
+      - name: Build WowClient (+ testes)
+        run: cmake --build build/x64 --config Release --parallel
+
+      - name: Run tests
+        run: ctest --test-dir build/x64 -C Release --output-on-failure
 
       - name: Package
         shell: pwsh
@@ -100,23 +103,50 @@ jobs:
           Compress-Archive -Path $files -DestinationPath $zip -Force
           "PACKAGE=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: Create GitHub release
+      - name: Create or update GitHub release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
+          $ErrorActionPreference = 'Stop'
           $tag = $env:TAG
-          $notes = @"
-          Cliente WoW 3.3.5a (x64) - release $tag.
+          $version = $tag -replace '^v', ''
 
-          Requer a pasta ``Data`` de um cliente 3.3.5a original ao lado do executavel
-          e ``Data/<locale>/realmlist.wtf`` apontando para o servidor.
+          # Notas reais do CHANGELOG (a secao da versao da tag), com fallback.
+          $notes = $null
+          if (Test-Path 'CHANGELOG.md') {
+            $lines = Get-Content 'CHANGELOG.md'
+            $start = -1
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+              if ($lines[$i] -match "^##\s*\[$([regex]::Escape($version))\]") { $start = $i; break }
+            }
+            if ($start -ge 0) {
+              $end = $lines.Count
+              for ($j = $start + 1; $j -lt $lines.Count; $j++) {
+                if ($lines[$j] -match '^##\s') { $end = $j; break }
+              }
+              $notes = ($lines[($start + 1)..($end - 1)] -join "`n").Trim()
+            }
+          }
+          if (-not $notes) {
+            $notes = @(
+              "Cliente WoW 3.3.5a (x64) - release $tag.",
+              "",
+              "Requer a pasta ``Data`` de um cliente 3.3.5a original ao lado do executavel",
+              "e ``Data/<locale>/realmlist.wtf`` apontando para o servidor."
+            ) -join "`n"
+          }
 
-          ## Mudanças
-          - Testes de unidade com cobertura expandida
-          - Análise de segurança concluída
-          - Qualidade do código: Tolerância Zero
-          "@
-          gh release create "$tag" "$env:PACKAGE" --title "$tag" --notes $notes
+          $notesFile = 'dist/release-notes.md'
+          Set-Content -Path $notesFile -Value $notes -Encoding utf8
+
+          # Idempotente: atualiza asset/notas se a release ja existir.
+          gh release view "$tag" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "$tag" "$env:PACKAGE" --clobber
+            gh release edit "$tag" --notes-file $notesFile
+          } else {
+            gh release create "$tag" "$env:PACKAGE" --title "$tag" --notes-file $notesFile
+          }
 

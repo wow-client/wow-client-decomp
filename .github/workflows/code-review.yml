@@ -1,69 +1,91 @@
-name: Code Review - Agente Neutro
+name: PR Status Report
 
+# Antes era um "code review" postico: postava um checklist estatico com
+# "Verificando..." e nunca verificava nada. Agora apenas reporta o estado REAL
+# dos checks do commit do PR, atualizando um unico comentario.
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [main, develop]
 
 permissions:
   contents: read
   pull-requests: write
-  statuses: write
+  checks: read
+  statuses: read
+
+concurrency:
+  group: pr-status-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
-  code-review:
-    name: Code Review - Agente CR-014
+  status:
+    name: Report real CI status
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0
-
-      - name: Setup Code Review Environment
-        run: |
-          echo "🤖 CodeReviewer Agent (CR-014) iniciando revisão..."
-          echo "PR: ${{ github.event.pull_request.number }}"
-          echo "Branch: ${{ github.head_ref }} → ${{ github.base_ref }}"
-
-      - name: Check CI Status
-        id: ci-status
-        run: |
-          # Verifica se CI passou
-          echo "Checking CI status for commit ${{ github.event.pull_request.head.sha }}"
-          
-      - name: Run Code Review Checks
-        id: review
-        run: |
-          echo "## Code Review Report - PR #${{ github.event.pull_request.number }}" > review-report.md
-          echo "" >> review-report.md
-          echo "### Agent: CR-014 (CodeReviewer)" >> review-report.md
-          echo "### Timestamp: $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> review-report.md
-          echo "" >> review-report.md
-          
-          # Verificar se há CI rodando
-          echo "### Checklist Obrigatório:" >> review-report.md
-          echo "- [ ] CI Pipeline: ⏳ Verificando..." >> review-report.md
-          echo "- [ ] Coverage ≥ 98%: ⏳ Verificando..." >> review-report.md
-          echo "- [ ] Bugs: 0: ⏳ Verificando..." >> review-report.md
-          echo "- [ ] Vulnerabilidades: 0: ⏳ Verificando..." >> review-report.md
-          echo "- [ ] Quality Gate: ⏳ Verificando..." >> review-report.md
-          echo "- [ ] Build: ⏳ Verificando..." >> review-report.md
-          echo "- [ ] Testes: ⏳ Verificando..." >> review-report.md
-          
-          cat review-report.md
-
-      - name: Post Review Comment
+      - name: Coletar checks e atualizar comentario
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
-            const fs = require('fs');
-            const report = fs.readFileSync('review-report.md', 'utf8');
-            
-            await github.rest.issues.createComment({
-              issue_number: ${{ github.event.pull_request.number }},
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: report
+            const marker = '<!-- pr-status-report -->';
+            const { owner, repo } = context.repo;
+            const pr = context.payload.pull_request;
+            const sha = pr.head.sha;
+
+            let checks = [];
+            try {
+              checks = await github.paginate(github.rest.checks.listForRef, {
+                owner, repo, ref: sha, per_page: 100
+              });
+            } catch (e) {
+              core.warning(`Checks indisponiveis: ${e.message}`);
+            }
+
+            let combinedState = 'unknown';
+            try {
+              const combined = await github.rest.repos.getCombinedStatusForRef({ owner, repo, ref: sha });
+              combinedState = combined.data.state;
+            } catch (e) {
+              core.warning(`Status combinado indisponivel: ${e.message}`);
+            }
+
+            const icon = (c) => {
+              if (c.status !== 'completed') return '⏳';
+              if (c.conclusion === 'success') return '✅';
+              if (c.conclusion === 'skipped' || c.conclusion === 'neutral') return '➖';
+              return '❌';
+            };
+
+            const lines = [
+              marker,
+              `## Status do PR #${pr.number}`,
+              '',
+              `Commit: \`${sha.slice(0, 7)}\`  `,
+              `Status combinado: **${combinedState}**`,
+              ''
+            ];
+
+            if (checks.length) {
+              lines.push('| Check | Status | Resultado |', '| --- | --- | --- |');
+              for (const c of checks.sort((a, b) => a.name.localeCompare(b.name))) {
+                lines.push(`| ${c.name} | ${c.status} | ${icon(c)} ${c.conclusion ?? 'em andamento'} |`);
+              }
+            } else {
+              lines.push('_Nenhum check reportado ainda para este commit._');
+            }
+
+            lines.push('');
+            lines.push('_Atualizado automaticamente. Reflete apenas o estado real dos checks; nao substitui revisao humana._');
+            const body = lines.join('\n');
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number: pr.number, per_page: 100
             });
+            const existing = comments.find(c => c.user?.type === 'Bot' && c.body?.includes(marker));
+
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body });
+            }

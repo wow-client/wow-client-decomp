@@ -1,0 +1,137 @@
+name: Release (main)
+
+# Release oficial: dispara SOMENTE em push para main.
+# Versao e notas vem do CHANGELOG.md (fonte unica na main). Idempotente:
+# se a GitHub Release da tag ja existir, o workflow nao rebuilda nada.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build, test e publicar (main)
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Determinar versao e notas (CHANGELOG.md)
+        id: version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Test-Path 'CHANGELOG.md')) { throw 'CHANGELOG.md nao encontrado na main' }
+
+          $lines = Get-Content 'CHANGELOG.md'
+          $pattern = '^##\s*\[(\d+\.\d+\.\d+)\]'
+          $start = -1
+          $version = $null
+          for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match $pattern) {
+              $version = $Matches[1]
+              $start = $i
+              break
+            }
+          }
+          if (-not $version) { throw 'Nenhuma versao publicada (## [X.Y.Z]) encontrada em CHANGELOG.md' }
+
+          $end = $lines.Count
+          for ($j = $start + 1; $j -lt $lines.Count; $j++) {
+            if ($lines[$j] -match '^##\s') { $end = $j; break }
+          }
+          $notes = ($lines[($start + 1)..($end - 1)] -join "`n").Trim()
+          if (-not $notes) { $notes = "Release $version." }
+
+          $tag = "v$version"
+
+          # Idempotencia: so pula quando a Release ja existe (a tag sozinha nao basta).
+          $skip = 'false'
+          gh release view $tag --json tagName *> $null
+          if ($LASTEXITCODE -eq 0) { $skip = 'true' }
+
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "skip=$skip" >> $env:GITHUB_OUTPUT
+          $delimiter = 'EOF_RELEASE_NOTES'
+          "notes<<$delimiter" >> $env:GITHUB_OUTPUT
+          $notes >> $env:GITHUB_OUTPUT
+          $delimiter >> $env:GITHUB_OUTPUT
+
+          Write-Host "Versao: $version (tag $tag) - skip=$skip"
+
+      - name: Configure (x64 Release + testes)
+        if: steps.version.outputs.skip != 'true'
+        run: cmake -S client -B build/x64 -G "Visual Studio 17 2022" -A x64 -DENABLE_TESTS=ON
+
+      - name: Build (client + tests)
+        if: steps.version.outputs.skip != 'true'
+        run: cmake --build build/x64 --config Release --parallel
+
+      - name: Testes (ctest)
+        if: steps.version.outputs.skip != 'true'
+        run: ctest --test-dir build/x64 -C Release --output-on-failure
+
+      - name: Empacotar (exe + DLLs + README/CHANGELOG)
+        if: steps.version.outputs.skip != 'true'
+        shell: pwsh
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = 'client/bin/Win/WowClient64.exe'
+          if (-not (Test-Path $exe)) { throw "Executavel nao gerado: $exe" }
+
+          $staging = 'dist/staging'
+          New-Item -ItemType Directory -Force $staging | Out-Null
+          Copy-Item $exe $staging
+          Get-ChildItem 'client/bin/Win' -Filter *.dll -File -ErrorAction SilentlyContinue |
+            ForEach-Object { Copy-Item $_.FullName $staging }
+          Copy-Item 'README.md' $staging
+          Copy-Item 'CHANGELOG.md' $staging
+
+          $zip = "dist/wow-client-$($env:TAG)-win64.zip"
+          Compress-Archive -Path "$staging/*" -DestinationPath $zip -Force
+          "PACKAGE=$zip" >> $env:GITHUB_ENV
+          Write-Host "Pacote: $zip"
+
+      - name: Criar e empurrar tag (se nao existir)
+        if: steps.version.outputs.skip != 'true'
+        shell: pwsh
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git rev-parse -q --verify "refs/tags/$env:TAG" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Tag $env:TAG ja existe; mantendo a existente."
+          } else {
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$env:TAG" -m "Release $env:TAG"
+            git push origin "$env:TAG"
+          }
+
+      - name: Publicar GitHub Release
+        if: steps.version.outputs.skip != 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          NOTES: ${{ steps.version.outputs.notes }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $notesFile = 'dist/release-notes.md'
+          Set-Content -Path $notesFile -Value $env:NOTES -Encoding utf8
+          gh release create $env:TAG $env:PACKAGE --verify-tag --title $env:TAG --notes-file $notesFile
+          Write-Host "Release $env:TAG publicada."

@@ -3738,6 +3738,9 @@ void CGxDeviceD3d9Ex::DeviceReadDepths(CiRect& rect, TSGrowableArray<float>& dep
 
     uint32_t count = (rect.maxY - rect.minY) * (rect.maxX - rect.minX);
     depths.SetCount(count);
+
+    // Fiel ao original (0x006A1950): o backend D3D9 apenas zera o buffer; a
+    // leitura real de depth existe somente no backend OpenGL.
     memset(depths.Ptr(), 0, sizeof(float) * count);
 }
 

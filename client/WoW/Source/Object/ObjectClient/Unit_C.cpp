@@ -19952,7 +19952,7 @@ int32_t CGUnit_C::UpdateObjectNameStringForUnit(CGUnit_C* unit, int32_t flags, c
         if (stats && *stats->m_subName) {
             const char* subName = stats->m_subName;
 
-            if (!unit->m_unit->m_unitFieldPetnumber && subName && *subName) {
+            if (!unit->m_unit->m_unitFieldPetnumber && *subName) {
                 SStrPrintf(subNameText, sizeof(subNameText), "\n<%s>", subName);
                 lines++;
             }

@@ -57,7 +57,7 @@ jobs:
     name: SonarQube Analysis
     needs: build
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: read
     env:
@@ -119,6 +119,10 @@ jobs:
 
           Write-Host "Coverage report generated: coverage.xml"
 
+      - name: Convert coverage to Sonar generic format
+        shell: pwsh
+        run: ./tools/coverage/cobertura-to-sonar.ps1 -InputPath coverage.xml -OutputPath sonar-coverage.xml
+
       - name: Set up Java 17
         if: env.HAS_SONAR_TOKEN == 'true'
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
@@ -165,9 +169,10 @@ jobs:
       - name: Sonar scan skipped (no token)
         if: env.HAS_SONAR_TOKEN != 'true'
         run: echo "SONAR_TOKEN ausente; scan pulado (configure o segredo para habilitar)."
+      # Fonte unica de analise: este scanner CLI (com cobertura). O Automatic
+      # Analysis do SonarQube Cloud deve ficar DESLIGADO (ver docs/ci-cd-review.md).
       - name: Sonar scan
         if: env.HAS_SONAR_TOKEN == 'true'
-        continue-on-error: true
         shell: pwsh
         run: |
           $scanner = Get-ChildItem .sonar-cli -Recurse -Filter sonar-scanner.bat | Select-Object -First 1
@@ -177,9 +182,8 @@ jobs:
             "-Dsonar.projectVersion=${{ env.CURRENT_VERSION || 'dev' }}" `
             "-Dsonar.cfamily.build-swrap.outputs=false" `
             "-Dsonar.cfamily.cache.enabled=false" `
-            "-Dsonar.coverageReportPaths=coverage.xml" `
-            "-Dsonar.cfamily.vscoveragexml.reportsPaths=coverage.xml"
+            "-Dsonar.cfamily.threads=$env:NUMBER_OF_PROCESSORS" `
+            "-Dsonar.coverageReportPaths=sonar-coverage.xml"
           if ($LASTEXITCODE -ne 0) {
-            Write-Host "SonarQube scan completed with warnings (likely conflict with Automatic Analysis)"
-            exit 0
+            throw "SonarQube scan falhou (exit $LASTEXITCODE). Se a mensagem citar Automatic Analysis, desative-o no SonarQube Cloud."
           }
