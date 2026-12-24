@@ -300,7 +300,7 @@ void CSimpleHTML::ParseP(XMLNode* node, HTML_TEXT_TYPE type, CStatus* status) {
 
             if (linkText && *linkText && href && *href) {
                 uint32_t size = SStrLen(href) + SStrLen(this->m_hyperlinkFormat) + SStrLen(linkText) + 1;
-                char* link = static_cast<char*>(alloca(size));
+                char* link = static_cast<char*>(SMemAlloc(size, __FILE__, __LINE__, 0));
                 SStrPrintf(link, size, this->m_hyperlinkFormat, href, linkText);
 
                 char* newText = static_cast<char*>(SMemAlloc(SStrLen(text) + size, __FILE__, __LINE__, 0));
@@ -310,6 +310,7 @@ void CSimpleHTML::ParseP(XMLNode* node, HTML_TEXT_TYPE type, CStatus* status) {
                 SMemFree(text, __FILE__, __LINE__, 0);
                 text = newText;
                 offset += SStrLen(link);
+                SMemFree(link, __FILE__, __LINE__, 0);
             }
         } else {
             const char* name = this->GetName();

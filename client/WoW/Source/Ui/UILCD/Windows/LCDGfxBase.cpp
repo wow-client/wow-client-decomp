@@ -138,7 +138,7 @@ HDC CLCDGfxBase::GetHDC() {
 // OFFSET: 0x0095CB10
 lgLcdBitmapHeader* CLCDGfxBase::GetLCDScreen() {
     if (this->m_pLCDScreen) {
-        memcpy(this->m_pLCDScreen + 1, this->m_pBitmapBits, 4 * this->m_nWidth * this->m_nHeight);
+        memcpy(this->m_pLCDScreen + 1, this->m_pBitmapBits, static_cast<size_t>(this->m_nWidth) * this->m_nHeight * 4);
     }
 
     return this->m_pLCDScreen;

@@ -20,13 +20,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - name: Configure Branch Protection for Main
-        uses: softprops/branch-checker@v1
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-        continue-on-error: true
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Get Current SHA
         run: |
@@ -45,7 +39,7 @@ jobs:
           echo "- Include administrators: true"
 
       - name: Create Pull Request Develop -> Main
-        uses: peter-evans/create-pull-request@v5
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           base: main

@@ -239,7 +239,7 @@ static bool VersionDownloadCallback(void* param, const char* data, uint32_t size
     }
 
     s_dllURL = nullptr;
-    delete[] s_localVersion;
+    SMemFree(s_localVersion, __FILE__, __LINE__, 0);
     s_localVersion = nullptr;
 
     if (failed) {
@@ -273,7 +273,7 @@ void CGlueMgr::ScanDLLStart(const char* versionURL, const char* dllURL) {
     }
 
     if (!updated && !GetDllVersionString(".\\Scan.dll", s_localVersion, 24)) {
-        delete[] s_localVersion;
+        SMemFree(s_localVersion, __FILE__, __LINE__, 0);
         s_localVersion = nullptr;
     }
 
@@ -289,7 +289,7 @@ void CGlueMgr::ScanDLLStart(const char* versionURL, const char* dllURL) {
         }
 
         s_dllURL = nullptr;
-        delete[] s_localVersion;
+        SMemFree(s_localVersion, __FILE__, __LINE__, 0);
         s_localVersion = nullptr;
         InterlockedExchange(&s_downloadComplete, 1);
     }

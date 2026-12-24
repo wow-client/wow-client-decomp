@@ -153,9 +153,10 @@ int32_t CTgaFile::RLEDecompressImage(uint8_t* rleData, uint8_t* data) {
         } else {
             int32_t count = packet + 1;
             pixels -= count;
-            memcpy(data, rleData, bytesPerPixel * count);
-            rleData += bytesPerPixel * count;
-            data += bytesPerPixel * count;
+            size_t byteCount = static_cast<size_t>(bytesPerPixel) * count;
+            memcpy(data, rleData, byteCount);
+            rleData += byteCount;
+            data += byteCount;
         }
 
         if (pixels < 0) {
@@ -185,14 +186,16 @@ int32_t CTgaFile::SetTopDown(int32_t topDown) {
         return 0;
     }
 
-    uint8_t* image = static_cast<uint8_t*>(SMemAlloc(this->Width() * this->Height() * this->BytesPerPixel(), __FILE__, __LINE__, 0));
+    const size_t rowBytes = static_cast<size_t>(this->Width()) * this->BytesPerPixel();
+    const size_t imageBytes = rowBytes * this->Height();
+    uint8_t* image = static_cast<uint8_t*>(SMemAlloc(imageBytes, __FILE__, __LINE__, 0));
     uint8_t* source = this->m_image;
-    uint8_t* dest = &image[this->Width() * this->BytesPerPixel() * (this->Height() - 1)];
+    uint8_t* dest = &image[rowBytes * (this->Height() - 1)];
 
     for (uint32_t row = this->Height(); row; row--) {
-        memcpy(dest, source, this->Width() * this->BytesPerPixel());
-        source += this->Width() * this->BytesPerPixel();
-        dest -= this->Width() * this->BytesPerPixel();
+        memcpy(dest, source, rowBytes);
+        source += rowBytes;
+        dest -= rowBytes;
     }
 
     SMemFree(this->m_image, __FILE__, __LINE__, 0);
@@ -627,7 +630,7 @@ int32_t CTgaFile::AddAlphaChannel(const void* alpha) {
         this->RemoveAlphaChannels();
     }
 
-    uint8_t* image = static_cast<uint8_t*>(SMemAlloc(this->Width() * this->Height() * (this->BytesPerPixel() + 1), __FILE__, __LINE__, 0));
+    uint8_t* image = static_cast<uint8_t*>(SMemAlloc(static_cast<size_t>(this->Width()) * this->Height() * (this->BytesPerPixel() + 1), __FILE__, __LINE__, 0));
 
     if (!image) {
         return 0;

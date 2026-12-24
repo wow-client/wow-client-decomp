@@ -36,7 +36,7 @@ HRESULT CLCDGfxColor::Initialize() {
 // OFFSET: 0x0095C000
 lgLcdBitmapHeader* CLCDGfxColor::GetLCDScreen() {
     this->m_lcdBitmap.hdr.Format = LGLCD_BMP_FORMAT_QVGAx32;
-    memcpy(this->m_lcdBitmap.pixels, this->m_pBitmapBits, 4 * this->m_nWidth * this->m_nHeight);
+    memcpy(this->m_lcdBitmap.pixels, this->m_pBitmapBits, static_cast<size_t>(this->m_nWidth) * this->m_nHeight * 4);
     return this->m_pLCDScreen;
 }
 

@@ -225,7 +225,7 @@ static int32_t Script_CreateFrame(lua_State* L) {
         node.SetAttribute("id", lua_tolstring(L, 5, nullptr));
     } else if (lua_isnumber(L, 5)) {
         char id[256];
-        SStrPrintf(id, sizeof(id), "%d", lua_tointeger(L, 5));
+        SStrPrintf(id, sizeof(id), "%I64d", lua_tointeger(L, 5));
         node.SetAttribute("id", id);
     }
 

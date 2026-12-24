@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include <cstring>
 #include "Engine/Source/Base/CDataStore.h"
+#include "Engine/Source/Base/CDataAllocator.h"
 
 // ============================================================================
 // Testes reais para CDataStore - Armazenamento de dados serializavel.
@@ -163,4 +164,29 @@ TEST(CDataStoreTest, CacheBackedStoreGrowsToHeap) {
     for (int i = 0; i < 64; i++) {
         EXPECT_EQ(store.GetByte(), static_cast<uint8_t>(i));
     }
+}
+
+// ============================================================================
+// CDataAllocator - alocador em blocos (o tamanho do bloco e multiplicado em
+// size_t; ver issue #146).
+// ============================================================================
+
+TEST(CDataAllocatorTest, GetDataServesWholeBlockAndRecyclesFreedSlot) {
+    CDataAllocator allocator(16, 4);
+
+    uint8_t* first = static_cast<uint8_t*>(allocator.GetData(1, __FILE__, __LINE__));
+    ASSERT_NE(first, nullptr);
+    for (size_t i = 0; i < 16; i++) {
+        EXPECT_EQ(first[i], 0u) << "GetData(zero=1) deve zerar o slot";
+    }
+    memset(first, 0xAB, 16);
+
+    uint8_t* second = static_cast<uint8_t*>(allocator.GetData(0, __FILE__, __LINE__));
+    ASSERT_NE(second, nullptr);
+    EXPECT_NE(first, second);
+
+    // Devolve o primeiro slot e confirma que ele e reutilizado.
+    allocator.PutData(first, __FILE__, __LINE__);
+    void* reused = allocator.GetData(0, __FILE__, __LINE__);
+    EXPECT_EQ(reused, static_cast<void*>(first));
 }

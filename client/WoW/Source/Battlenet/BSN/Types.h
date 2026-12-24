@@ -334,6 +334,7 @@ const T& BSN::Choice::Get() const {
         SErrDisplayAppFatalMessage("", "", 0);
     }
 
+    // Layout do cliente original: T e construido imediatamente apos Choice.
     return *reinterpret_cast<const T*>(this + 1);
 }
 
@@ -342,6 +343,7 @@ const T& BSN::Choice::Get() const {
 template <int32_t TAG, class T>
 T* BSN::Choice::Set() {
     this->m_tag = TAG;
+    // Layout do cliente original: T e construido imediatamente apos Choice.
     return new (this + 1) T();
 }
 

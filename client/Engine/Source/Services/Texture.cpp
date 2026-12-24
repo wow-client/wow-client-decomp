@@ -235,7 +235,7 @@ MipBits* GetDefaultTexture(uint32_t width, uint32_t height) {
     MippedImgSet(PIXEL_ARGB8888, width, height, images);
 
     while (width > 1 || height > 1) {
-        memset(level->m_mip[0], 0xFF, 4 * height * width);
+        memset(level->m_mip[0], 0xFF, static_cast<size_t>(width) * height * 4);
         level++;
         width = width >> 1 ? width >> 1 : 1;
         height >>= 1;

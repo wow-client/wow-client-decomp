@@ -978,7 +978,7 @@ void ConsoleCommandExecute(const char* commandLine, int32_t addToHistory) {
 
 done:
     if (arguments) {
-        delete[] arguments;
+        SMemFree(arguments, __FILE__, __LINE__, 0);
     }
 }
 

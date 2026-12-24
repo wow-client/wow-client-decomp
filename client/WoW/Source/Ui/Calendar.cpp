@@ -2921,7 +2921,7 @@ void CGCalendar::ProcessLockoutRemoved(CDataStore* msg) {
                 continue;
             }
 
-            CalendarDayEvent** keep = static_cast<CalendarDayEvent**>(alloca(count * sizeof(CalendarDayEvent*)));
+            CalendarDayEvent** keep = static_cast<CalendarDayEvent**>(SMemAlloc(count * sizeof(CalendarDayEvent*), __FILE__, __LINE__, 0));
             uint32_t kept = 0;
 
             for (uint32_t i = 0; i < count; i++) {
@@ -2941,6 +2941,8 @@ void CGCalendar::ProcessLockoutRemoved(CDataStore* msg) {
 
                 entry->m_events.SetCount(kept);
             }
+
+            SMemFree(keep, __FILE__, __LINE__, 0);
         }
     } else {
         msg->Get(reinterpret_cast<uint32_t&>(difficulty));

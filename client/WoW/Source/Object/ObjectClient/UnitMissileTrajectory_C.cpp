@@ -141,7 +141,7 @@ void CMissileCollision::RemoveUnitFromSystem(CGUnit_C* unit) {
 
 // INLINED
 inline void CMissileCollision::InitSystem() {
-    delete CMissileCollision::s_pool;
+    SMemFree(CMissileCollision::s_pool, __FILE__, __LINE__, 0);
 
     CMissileCollisionHeap* pool = static_cast<CMissileCollisionHeap*>(SMemAlloc(sizeof(CMissileCollisionHeap), __FILE__, __LINE__, 0));
 
@@ -547,7 +547,7 @@ void CGUnit_C::UpdateMissileTrajectoryTargeting() {
 void CGUnit_C::ShutdownMissileTrajectorySystem() {
     SMemFree(CGUnit_C::s_trajectoryPoints, __FILE__, __LINE__, 0);
     CGUnit_C::StopMissileTrajectoryTargeting();
-    delete CMissileCollision::s_pool;
+    SMemFree(CMissileCollision::s_pool, __FILE__, __LINE__, 0);
     CMissileCollision::s_pool = nullptr;
     CMissileCollision::s_tail = nullptr;
     CMissileCollision::s_head = nullptr;

@@ -1402,7 +1402,7 @@ bool CGLCD::LoadLCDText(int32_t screen, XMLNode* node, CStatus* status, int32_t 
             const char* fontSize = child->GetAttributeByName("Size");
 
             if (!fontSize || !*fontSize) {
-                status->Add(STATUS_WARNING, "LCDText element %s has no or unknown font size");
+                status->Add(STATUS_WARNING, "LCDText element %s has no or unknown font size", name);
                 return false;
             }
 
@@ -1429,7 +1429,7 @@ bool CGLCD::LoadLCDText(int32_t screen, XMLNode* node, CStatus* status, int32_t 
             const char* maxWidthAttr = child->GetAttributeByName("MaxWidth");
 
             if (!maxWidthAttr || !*maxWidthAttr) {
-                status->Add(STATUS_WARNING, "LCDText element %s has MaxWidth defined");
+                status->Add(STATUS_WARNING, "LCDText element %s has MaxWidth defined", name);
                 return false;
             }
 
@@ -1526,7 +1526,7 @@ bool CGLCD::LoadLCDBitmap(int32_t screen, XMLNode* node, CStatus* status) {
             const char* data = node->GetAttributeByName("data");
 
             if (!data || !*data) {
-                status->Add(STATUS_WARNING, "LCD Bitmap (name: %S) has no data", name);
+                status->Add(STATUS_WARNING, "LCD Bitmap (name: %s) has no data", name);
                 return false;
             }
 
@@ -1825,7 +1825,7 @@ bool CGLCD::LoadLayout() {
         } else if (!SStrCmpI(child->m_name.m_str, "POI", STORM_MAX_STR)) {
             CGLCD::GeneratePOIs(child);
         } else {
-            status.Add(STATUS_ERROR, "Unknown element: %s");
+            status.Add(STATUS_ERROR, "Unknown element: %s", child->m_name.m_str);
         }
     }
 

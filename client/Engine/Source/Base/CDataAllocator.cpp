@@ -40,7 +40,7 @@ void* CDataAllocator::GetData(int32_t zero, const char* fileName, int32_t lineNu
             lineNumber = __LINE__;
         }
 
-        Block* block = static_cast<Block*>(SMemAlloc(this->m_dataPerBlock * this->m_bytesPerData + sizeof(Block), fileName, lineNumber, 0));
+        Block* block = static_cast<Block*>(SMemAlloc(static_cast<size_t>(this->m_dataPerBlock) * this->m_bytesPerData + sizeof(Block), fileName, lineNumber, 0));
         Data* data = reinterpret_cast<Data*>(block + 1);
         this->m_dataList = data;
 

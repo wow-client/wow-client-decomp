@@ -322,8 +322,13 @@ int32_t CSimpleMovieFrame::ParseAVIFile(const char* fileName) {
                     size -= 4;
 
                     if (!SStrCmpI(&chunk[0], "hdrl", 4)) {
+                        if (header) {
+                            SMemFree(header, __FILE__, __LINE__, 0);
+                            header = nullptr;
+                        }
+
                         headerSize = size;
-                        header = static_cast<char*>(alloca(size));
+                        header = static_cast<char*>(SMemAlloc(size, __FILE__, __LINE__, 0));
 
                         if (!SFileReadFile(file, header, size, nullptr, nullptr, 0)) {
                             break;
@@ -335,8 +340,13 @@ int32_t CSimpleMovieFrame::ParseAVIFile(const char* fileName) {
                         SFile::SetFilePointer(file, size, nullptr, 1);
                     }
                 } else if (!SStrCmpI(&chunk[0], "idx1", 4)) {
+                    if (index) {
+                        SMemFree(index, __FILE__, __LINE__, 0);
+                        index = nullptr;
+                    }
+
                     indexSize = size;
-                    index = static_cast<char*>(alloca(size));
+                    index = static_cast<char*>(SMemAlloc(size, __FILE__, __LINE__, 0));
 
                     if (!SFileReadFile(file, index, size, nullptr, nullptr, 0)) {
                         break;
@@ -424,6 +434,14 @@ int32_t CSimpleMovieFrame::ParseAVIFile(const char* fileName) {
 
             this->m_videoPos = this->m_videoData;
             result = 1;
+        }
+
+        if (header) {
+            SMemFree(header, __FILE__, __LINE__, 0);
+        }
+
+        if (index) {
+            SMemFree(index, __FILE__, __LINE__, 0);
         }
     }
 
@@ -543,10 +561,10 @@ int32_t CSimpleMovieFrame::OpenVideo(const char* fileName) {
         }
 
         if (layoutFound) {
-            this->m_frameBuffer = static_cast<uint8_t*>(SMemAlloc(4 * s_frameWidth[this->m_layout] * s_frameHeight[this->m_layout], __FILE__, __LINE__, 0));
+            this->m_frameBuffer = static_cast<uint8_t*>(SMemAlloc(static_cast<size_t>(s_frameWidth[this->m_layout]) * s_frameHeight[this->m_layout] * 4, __FILE__, __LINE__, 0));
 
             if (this->m_frameBuffer) {
-                memset(this->m_frameBuffer, 0, 4 * s_frameWidth[this->m_layout] * s_frameHeight[this->m_layout]);
+                memset(this->m_frameBuffer, 0, static_cast<size_t>(s_frameWidth[this->m_layout]) * s_frameHeight[this->m_layout] * 4);
 
                 int32_t created = 1;
                 CGxTexFlags flags(GxTex_Linear, 0, 0, 0, 0, 0, 1);

@@ -12,7 +12,8 @@ PetNameCache::PetNameCache() {
 
 // INLINED
 PetNameCache::~PetNameCache() {
-    delete this->m_declinedNames;
+    SMemFree(this->m_declinedNames, __FILE__, __LINE__, 0);
+    this->m_declinedNames = nullptr;
 }
 
 // VERIFY: f23810ad auto

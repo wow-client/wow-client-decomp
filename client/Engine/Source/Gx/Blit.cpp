@@ -193,7 +193,7 @@ static void Blit_Dxt1_Dxt1(const C2iVector& size, const void* in, uint32_t inStr
     uint32_t rowBytes = width * 2;
 
     if (rowBytes == inStride && rowBytes == outStride) {
-        memcpy(out, in, blockRows * width * 2);
+        memcpy(out, in, static_cast<size_t>(blockRows) * width * 2);
         return;
     }
 
@@ -219,7 +219,7 @@ static void Blit_Dxt35_Dxt35(const C2iVector& size, const void* in, uint32_t inS
     uint32_t rowBytes = width * 4;
 
     if (rowBytes == inStride && rowBytes == outStride) {
-        memcpy(out, in, blockRows * width * 4);
+        memcpy(out, in, static_cast<size_t>(blockRows) * width * 4);
         return;
     }
 
@@ -262,7 +262,7 @@ uint32_t CalcRowStride(BlitFormat format, uint32_t width, uint32_t height) {
 // OFFSET: 0x006AC190
 static void CopyGeneric32(const C2iVector& size, const void* in, uint32_t inStride, void* out, uint32_t outStride) {
     if (size.x * 4 == inStride && size.x * 4 == outStride) {
-        memcpy(out, in, size.y * size.x * 4);
+        memcpy(out, in, static_cast<size_t>(size.y) * size.x * 4);
         return;
     }
 
@@ -280,7 +280,7 @@ static void CopyGeneric32(const C2iVector& size, const void* in, uint32_t inStri
 // OFFSET: 0x006AC200
 static void CopyGeneric16(const C2iVector& size, const void* in, uint32_t inStride, void* out, uint32_t outStride) {
     if (size.x * 2 == inStride && size.x * 2 == outStride) {
-        memcpy(out, in, size.y * size.x * 2);
+        memcpy(out, in, static_cast<size_t>(size.y) * size.x * 2);
         return;
     }
 

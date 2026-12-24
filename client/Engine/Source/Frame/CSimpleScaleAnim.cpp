@@ -125,7 +125,7 @@ void CSimpleScaleAnim::LoadXML(XMLNode* node, CStatus* status) {
 
         if (scale.x < 0.001f) {
             const char* name = this->GetName();
-            status->Add(STATUS_WARNING, "%s: Invalid scaleX value: %s. Value must be at least %d.", name ? name : "<unnamed>", scaleX, 0.001f);
+            status->Add(STATUS_WARNING, "%s: Invalid scaleX value: %s. Value must be at least %g.", name ? name : "<unnamed>", scaleX, 0.001f);
         }
     }
 
@@ -136,7 +136,7 @@ void CSimpleScaleAnim::LoadXML(XMLNode* node, CStatus* status) {
 
         if (scale.y < 0.001f) {
             const char* name = this->GetName();
-            status->Add(STATUS_WARNING, "%s: Invalid scaleY value: %s. Value must be at least %d.", name ? name : "<unnamed>", scaleY, 0.001f);
+            status->Add(STATUS_WARNING, "%s: Invalid scaleY value: %s. Value must be at least %g.", name ? name : "<unnamed>", scaleY, 0.001f);
         }
     }
 

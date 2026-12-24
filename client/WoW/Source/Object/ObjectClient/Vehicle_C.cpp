@@ -94,7 +94,7 @@ void CVehicle_C::OnPassengerStopMirroringAnims(uint8_t seat) {
 // VERIFY: 2124a7e1 manual
 // OFFSET: 0x00756E30
 void CVehicle_C::InitSystem() {
-    delete s_vehiclePool;
+    SMemFree(s_vehiclePool, __FILE__, __LINE__, 0);
 
     CVehicleHeap* pool = static_cast<CVehicleHeap*>(SMemAlloc(sizeof(CVehicleHeap), __FILE__, __LINE__, 0));
 
@@ -110,7 +110,7 @@ void CVehicle_C::InitSystem() {
 // OFFSET: 0x00756E90
 void CVehicle_C::UninitSystem() {
     if (s_vehiclePool) {
-        delete s_vehiclePool;
+        SMemFree(s_vehiclePool, __FILE__, __LINE__, 0);
         s_vehiclePool = nullptr;
     }
 }

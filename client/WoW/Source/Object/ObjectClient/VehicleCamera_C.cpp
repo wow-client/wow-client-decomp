@@ -34,7 +34,7 @@ int32_t CVehicleCamera_C::ConvertFromRawToWorld(float& facing, CGObject_C* relat
 // VERIFY: 6565d38c manual
 // OFFSET: 0x00759160
 void CVehicleCamera_C::InitSystem() {
-    delete s_cameraPool;
+    SMemFree(s_cameraPool, __FILE__, __LINE__, 0);
 
     CVehicleCameraHeap* pool = static_cast<CVehicleCameraHeap*>(SMemAlloc(sizeof(CVehicleCameraHeap), __FILE__, __LINE__, 0));
 
@@ -52,7 +52,7 @@ void CVehicleCamera_C::InitSystem() {
 // OFFSET: 0x007591D0
 void CVehicleCamera_C::UninitSystem() {
     if (s_cameraPool) {
-        delete s_cameraPool;
+        SMemFree(s_cameraPool, __FILE__, __LINE__, 0);
         s_cameraPool = nullptr;
         s_cameraCount = 0;
     }

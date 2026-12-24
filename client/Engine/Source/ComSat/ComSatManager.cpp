@@ -551,7 +551,7 @@ bool ComSat::Manager::LocalTalkerDestroy(uint8_t localTalker) {
 // VERIFY: 4f3fb2d5 manual
 // OFFSET: 0x00880810
 bool ComSat::Manager::SessionDestroy(uint64_t session) {
-    for (uint8_t i = 0; i < this->m_maxLocalPlayers; i++) {
+    for (uint32_t i = 0; i < this->m_maxLocalPlayers; i++) {
         LocalTalker* local = this->m_localTalkers[i];
         if (local->m_guid) {
             ComSat::Session* current = local->m_session;
