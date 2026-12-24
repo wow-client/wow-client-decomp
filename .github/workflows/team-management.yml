@@ -59,6 +59,8 @@ jobs:
           echo "Pattern: main"
           echo "Require: Pull request, Status checks"
 
+  # Merge develop -> main e feito via este job (abre o PR develop -> main)
+  # ou manualmente; nao existe job de merge automatico.
   create-pull-request:
     needs: verify
     if: github.event.inputs.action == 'create-pr'
@@ -113,19 +115,19 @@ jobs:
           labels: 'ci-cd, coverage, security, zero-tolerance'
           draft: false
 
-  merge-to-main:
+  validate-pr-title:
     needs: verify
-    if: needs.verify.outputs.ready_to_merged == 'true' && github.event_name == 'pull_request'
+    if: needs.verify.outputs.ready_to_merge == 'true' && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-
       - name: Validate PR title format
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
-          echo "Validating PR title format..."
-          echo "PR title format check passed"
-
-      - name: Merge develop to main
-        run: |
-          echo "Sem acao de merge: a action semantica anterior nao existe mais no upstream."
+          set -euo pipefail
+          pattern='^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\([a-z0-9_-]+\))?!?: .+( \(#[0-9]+\))?$'
+          if ! printf '%s\n' "$PR_TITLE" | grep -Eq "$pattern"; then
+            echo "::error::Titulo de PR invalido: $PR_TITLE"
+            echo "::error::Formato esperado: <type>: <descricao> (ex.: 'fix: corrige typo (#[issue])')"
+            exit 1
+          fi

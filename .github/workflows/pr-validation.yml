@@ -1,0 +1,47 @@
+name: PR Validation
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate PR title and labels
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate PR title format
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+          pattern='^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\([a-z0-9_-]+\))?!?: .+( \(#[0-9]+\))?$'
+          if ! printf '%s\n' "$PR_TITLE" | grep -Eq "$pattern"; then
+            echo "::error::Titulo de PR invalido: $PR_TITLE"
+            echo "::error::Formato esperado: <type>: <descricao> (ex.: 'fix: corrige typo (#[issue])')"
+            exit 1
+          fi
+
+      - name: Validate PR labels
+        env:
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels) }}
+          ALLOWED_LABELS: '["accessibility","area/engine","area/infra","area/wow","bug","code-review","documentation","duplicate","enhancement","good first issue","help wanted","invalid","question","wontfix","severity/critical","severity/high","severity/low","severity/medium","status/bloqueado","status/em-execucao","status/na-fila"]'
+        run: |
+          set -euo pipefail
+          echo "$PR_LABELS" > /tmp/pr-labels.json
+          echo "$ALLOWED_LABELS" > /tmp/allowed-labels.json
+          node -e '
+            const fs = require("fs");
+            const allowed = JSON.parse(fs.readFileSync("/tmp/allowed-labels.json", "utf8"));
+            const prLabels = JSON.parse(fs.readFileSync("/tmp/pr-labels.json", "utf8"));
+            const invalid = prLabels.filter(l => !allowed.includes(l.name));
+            if (invalid.length > 0) {
+              for (const l of invalid) {
+                console.log("::error::Label invalida no PR: " + l.name);
+              }
+              process.exit(1);
+            }
+            console.log("Labels do PR validas: " + prLabels.map(l => l.name).join(", "));
+          '

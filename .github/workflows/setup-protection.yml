@@ -18,6 +18,8 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      deployments: write
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -27,16 +29,23 @@ jobs:
           echo "sha=${GITHUB_SHA}" >> $GITHUB_OUTPUT
 
       - name: Configure Main Branch Protection
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Branch protection will be configured automatically by GitHub
-          echo "Branch protection should be configured via GitHub UI:"
-          echo "https://github.com/wow-client/wow-client-decomp/settings/branches"
-          echo ""
-          echo "Required settings:"
-          echo "- Branch name pattern: main"
-          echo "- Requires pull request: true"
-          echo "- Requires status checks: Build (x64 Release), SonarQube Analysis, Security Scan"
-          echo "- Include administrators: true"
+          # Configure branch protection via GitHub API
+          gh api \
+            -X PUT \
+            -H "Accept: application/vnd.github+json" \
+            /repos/${{ github.repository }}/branches/main/protection \
+            -f required_status_checks='{"strict":true,"contexts":["Build (x64 Release)","SonarQube Analysis","Security Scan"]}' \
+            -f required_pull_request_reviews='{"dismiss_stale_reviews":true,"require_code_ownership":false,"required_approving_review_count":1}' \
+            -f enforce_admins='{"enforce":true}' \
+            -f restrictions='{"users":null,"teams":null,"app_ids":null}'
+          
+          echo "Branch protection configured for main branch:"
+          echo "- Required status checks: Build (x64 Release), SonarQube Analysis, Security Scan"
+          echo "- Required pull request reviews: 1 approval minimum"
+          echo "- Enforce admins: enabled"
 
       - name: Create Pull Request Develop -> Main
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
