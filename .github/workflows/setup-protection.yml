@@ -12,69 +12,42 @@ on:
           - configure
           - verify
 
+permissions:
+  contents: read
+
 jobs:
-  configure:
+  setup-branch-protection:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-
-      - name: Get Current SHA
+      - name: Check admin token secret
+        env:
+          GH_TOKEN: ${{ secrets.REPO_ADMIN_TOKEN }}
         run: |
-          echo "sha=${GITHUB_SHA}" >> $GITHUB_OUTPUT
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Secret REPO_ADMIN_TOKEN ausente. Configure um token com permissao de administracao no repositorio (branch protection exige permissao de administracao)."
+            exit 1
+          fi
 
-      - name: Configure Main Branch Protection
+      - name: Configure branch protection (main, develop) via GitHub API
+        if: github.event.inputs.action == 'configure'
+        env:
+          GH_TOKEN: ${{ secrets.REPO_ADMIN_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
         run: |
-          # Branch protection will be configured automatically by GitHub
-          echo "Branch protection should be configured via GitHub UI:"
-          echo "https://github.com/wow-client/wow-client-decomp/settings/branches"
-          echo ""
-          echo "Required settings:"
-          echo "- Branch name pattern: main"
-          echo "- Requires pull request: true"
-          echo "- Requires status checks: Build (x64 Release), SonarQube Analysis, Security Scan"
-          echo "- Include administrators: true"
+          set -euo pipefail
+          echo '{"required_status_checks":null,"enforce_admins":true,"required_pull_request_reviews":{"dismiss_stale_reviews":true,"require_code_owner_reviews":false,"required_approving_review_count":0,"require_last_push_approval":false},"restrictions":null,"required_linear_history":false,"allow_force_pushes":false,"allow_deletions":false,"block_creations":false,"required_conversation_resolution":true,"lock_branch":false,"allow_fork_syncing":false}' > /tmp/branch-protection.json
+          for branch in main develop; do
+            echo "Aplicando protecao do branch $branch via API do GitHub"
+            gh api -X PUT "repos/$REPOSITORY/branches/$branch/protection" --input /tmp/branch-protection.json
+          done
 
-      - name: Create Pull Request Develop -> Main
-        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          base: main
-          head: develop
-          title: 'feat: CI/CD pipeline with zero tolerance and 98%+ coverage'
-          body: |
-            ## CI/CD Pipeline - Zero Tolerance Configuration
-            
-            ### Test Coverage
-            - 2.400+ lines across 9 test files
-            - Targets: WowServices, WorldClient, Game, Net, Object, Base, WowSvcs, Movement
-            - GoogleTest framework with MSVC debug flags
-            
-            ### Pipelines
-            1. **Build** - x64 Release configuration
-            2. **SonarQube Analysis** - Quality gate (98%+ coverage, zero bugs)
-            3. **Security Scan** - PE validation and vulnerability check
-            4. **Version** - Automatic semantic versioning
-            5. **Release** - Package and publish
-            
-            ### Branch Strategy
-            - `develop` - Development branch (CI active)
-            - `main` - Protected branch (receives merges from develop)
-            
-            ### Merge Requirements
-            - All CI checks must pass
-            - SonarQube quality gate must pass
-            - Security scan must pass
-            - Automatic merge to main after success
-            
-            ### Checklist
-            - [ ] Build passes
-            - [ ] SonarQube quality gate passes
-            - [ ] Security scan passes
-            - [ ] Approve PR
-            - [ ] Merge to main
-          labels: 'ci-cd, coverage, security, zero-tolerance'
-          draft: false
+      - name: Verify branch protection (read-back)
+        env:
+          GH_TOKEN: ${{ secrets.REPO_ADMIN_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for branch in main develop; do
+            echo "Verificando protecao do branch $branch (GET /branches/{branch}/protection)"
+            gh api "repos/$REPOSITORY/branches/$branch/protection" > /dev/null
+          done
