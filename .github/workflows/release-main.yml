@@ -59,7 +59,8 @@ jobs:
           # Idempotencia: so pula quando a Release ja existe (a tag sozinha nao basta).
           $skip = 'false'
           gh release view $tag --json tagName *> $null
-          if ($LASTEXITCODE -eq 0) { $skip = 'true' }
+          $releaseExists = ($LASTEXITCODE -eq 0)
+          if ($releaseExists) { $skip = 'true' }
 
           "version=$version" >> $env:GITHUB_OUTPUT
           "tag=$tag" >> $env:GITHUB_OUTPUT
@@ -70,6 +71,9 @@ jobs:
           $delimiter >> $env:GITHUB_OUTPUT
 
           Write-Host "Versao: $version (tag $tag) - skip=$skip"
+
+          # Neutraliza o exit 1 do probe quando a release ainda nao existe.
+          $LASTEXITCODE = 0
 
       - name: Configure (x64 Release + testes)
         if: steps.version.outputs.skip != 'true'
