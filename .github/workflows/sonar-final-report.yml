@@ -1,0 +1,200 @@
+name: Sonar final report
+
+# Causa (#191): ci.yml so dispara como pull_request para develop; PRs para
+# main recebem apenas checks de push, sem contexto de PR, e o app do
+# SonarCloud nao decora/comenta. Este workflow publica um comentario final
+# unico no PR com o veredito do Sonar derivado dos check runs.
+# Anti-duplicacao: se o app sonarqube-cloud-us[bot] ja comentou, nao posta
+# nada. Check ainda em andamento: encerra SEM comentar — o workflow_run de
+# conclusao do CI redispara e posta o veredito final (upsert pelo marker).
+# Limitacao conhecida do GitHub: workflows via workflow_run so disparam a
+# partir da versao no branch default; ate la, o gatilho pull_request cobre
+# o comentario (substituivel pelo mesmo marker).
+on:
+  pull_request:
+    branches: [develop, main]
+  workflow_run:
+    workflows: ["CI - Build and Quality Pipeline"]
+    types: [completed]
+
+permissions:
+  contents: read
+  pull-requests: write
+  checks: read
+
+concurrency:
+  group: sonar-final-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  sonar-report:
+    name: Report Sonar final verdict
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Coletar veredito do Sonar e atualizar comentario
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          script: |
+            const marker = '<!-- sonar-final-report -->';
+            const { owner, repo } = context.repo;
+            const payload = context.payload;
+
+            let prNumber = null;
+            let sha = null;
+            if (payload.pull_request) {
+              prNumber = payload.pull_request.number;
+              sha = payload.pull_request.head.sha;
+            } else if (payload.workflow_run) {
+              sha = payload.workflow_run.head_sha;
+              const prs = payload.workflow_run.pull_requests || [];
+              if (prs.length) prNumber = prs[0].number;
+              if (!prNumber && sha) {
+                try {
+                  const assoc = await github.paginate(
+                    github.rest.repos.listPullRequestsAssociatedWithCommit,
+                    { owner, repo, commit_sha: sha }
+                  );
+                  const open = assoc.find(p => p.state === 'open') || assoc[0];
+                  if (open) prNumber = open.number;
+                } catch (e) {
+                  core.warning(`PRs associados ao commit indisponiveis: ${e.message}`);
+                }
+              }
+            }
+            if (!prNumber || !sha) {
+              core.warning('PR ou head SHA nao identificado neste evento; nada a comentar.');
+              return;
+            }
+
+            // Guarda anti-obsoleto: so comenta o head atual do PR.
+            let baseRef = 'desconhecida';
+            try {
+              const cur = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
+              baseRef = cur.data.base.ref;
+              if (cur.data.head.sha !== sha) {
+                core.warning(`Evento stale (sha ${sha.slice(0, 7)} != head atual ${cur.data.head.sha.slice(0, 7)}); encerrando sem comentar.`);
+                return;
+              }
+            } catch (e) {
+              core.warning(`Nao foi possivel reler o PR #${prNumber}: ${e.message}`);
+            }
+
+            let checks = [];
+            try {
+              checks = await github.paginate(github.rest.checks.listForRef, {
+                owner, repo, ref: sha, per_page: 100
+              });
+            } catch (e) {
+              core.warning(`Checks indisponiveis: ${e.message}`);
+            }
+            const sonarNames = ['SonarQube Analysis', 'SonarCloud Code Analysis'];
+            const latestByName = new Map();
+            for (const c of checks) {
+              if (!sonarNames.includes(c.name)) continue;
+              const prev = latestByName.get(c.name);
+              const t = Date.parse(c.started_at || c.created_at || 0);
+              const pt = prev ? Date.parse(prev.started_at || prev.created_at || 0) : -1;
+              if (!prev || t >= pt) latestByName.set(c.name, c);
+            }
+            const sonarChecks = sonarNames.map(n => latestByName.get(n)).filter(Boolean);
+
+            // Check em andamento: nao publica veredito final; o workflow_run
+            // de conclusao do CI redispara este workflow e comenta entao.
+            if (sonarChecks.some(c => c.status !== 'completed')) {
+              core.info('Check do Sonar ainda em andamento; encerrando sem comentar (a conclusao do CI redispara).');
+              return;
+            }
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number: prNumber, per_page: 100
+            });
+            const sonarBot = comments.find(c => /sonarqube-cloud/i.test(c.user?.login || ''));
+            if (sonarBot) {
+              core.info('App do SonarCloud ja comentou neste PR; nao duplicar a decoracao.');
+              return;
+            }
+
+            // Project key lido do sonar-project.properties no head SHA (sem token inventado).
+            let projectKey = null;
+            try {
+              const f = await github.rest.repos.getContent({
+                owner, repo, path: 'sonar-project.properties', ref: sha
+              });
+              const text = Buffer.from(f.data.content, 'base64').toString('utf8');
+              const m = text.match(/^sonar\.projectKey\s*=\s*(\S+)\s*$/m);
+              if (m) projectKey = m[1];
+            } catch (e) {
+              core.warning(`sonar-project.properties ilegivel: ${e.message}`);
+            }
+
+            // Veredito: API do Sonar se houver token; senao, derivado dos check runs.
+            const token = process.env.SONAR_TOKEN || '';
+            let qg = null;
+            if (token && projectKey) {
+              try {
+                const resp = await fetch(
+                  `https://sonarqube.us/api/qualitygates/project_status?projectKey=${encodeURIComponent(projectKey)}`,
+                  { headers: { Authorization: `Bearer ${token}` } }
+                );
+                if (resp.ok) {
+                  const j = await resp.json();
+                  qg = j.projectStatus?.status || null;
+                } else {
+                  core.warning(`API do Sonar respondeu HTTP ${resp.status}; usando check runs.`);
+                }
+              } catch (e) {
+                core.warning(`Falha na API do Sonar (${e.message}); usando check runs.`);
+              }
+            }
+            const derived = !sonarChecks.length
+              ? 'nao reportado'
+              : sonarChecks.every(c => c.conclusion === 'success')
+                ? 'successo em todos os checks do Sonar presentes'
+                : 'falha/nao-sucesso em ao menos um check do Sonar';
+            const verdict = qg
+              ? `Quality Gate (API do Sonar): **${qg}**`
+              : `Quality Gate derivado dos check runs: **${derived}**`;
+
+            const icon = (c) => {
+              if (c.status !== 'completed') return '⏳';
+              if (c.conclusion === 'success') return '✅';
+              if (c.conclusion === 'skipped' || c.conclusion === 'neutral') return '➖';
+              return '❌';
+            };
+            const lines = [
+              marker,
+              `## Sonar — veredito final (PR #${prNumber})`,
+              '',
+              `${verdict}  `,
+              `Commit: \`${sha}\`  `,
+              `Base: \`${baseRef}\`  `,
+              `Evento: \`${context.eventName}\``,
+              ''
+            ];
+            if (sonarChecks.length) {
+              lines.push('| Check | Status | Conclusao |', '| --- | --- | --- |');
+              for (const c of sonarChecks) {
+                const link = c.html_url ? ` [detalhes](${c.html_url})` : '';
+                lines.push(`| ${c.name} | ${c.status} | ${icon(c)} ${c.conclusion ?? 'em andamento'}${link} |`);
+              }
+            } else {
+              lines.push('_Nenhum check do Sonar reportado para este commit ate o momento. Se o CI ainda for disparar, este comentario sera substituido pelo veredito final._');
+            }
+            if (projectKey) {
+              lines.push('', `Dashboard: [${projectKey}](https://sonarqube.us/dashboard?id=${encodeURIComponent(projectKey)})`);
+            }
+            if (!token) {
+              lines.push('', '_SONAR_TOKEN nao disponivel neste workflow: veredito baseado apenas nos check runs._');
+            }
+            lines.push('', '_Atualizado automaticamente (comentario unico). Se o app do SonarCloud comentar, este workflow nao duplica._');
+            const body = lines.join('\n');
+
+            const existing = comments.find(c => c.user?.type === 'Bot' && c.body?.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number: prNumber, body });
+            }
