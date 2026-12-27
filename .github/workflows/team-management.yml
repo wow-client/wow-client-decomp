@@ -23,6 +23,9 @@ jobs:
     outputs:
       ready_to_merge: ${{ steps.check.outputs.ready }}
     steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
       - name: Check test coverage
         run: |
           echo "Test files: 9"
@@ -48,7 +51,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      metadata: read
     steps:
       - name: Configure Main Branch Protection
         run: |
@@ -57,15 +59,17 @@ jobs:
           echo "Pattern: main"
           echo "Require: Pull request, Status checks"
 
+  # Merge develop -> main e feito via este job (abre o PR develop -> main)
+  # ou manualmente; nao existe job de merge automatico.
   create-pull-request:
     needs: verify
     if: github.event.inputs.action == 'create-pr'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - uses: peter-evans/create-pull-request@v5
+      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           base: main
@@ -111,20 +115,19 @@ jobs:
           labels: 'ci-cd, coverage, security, zero-tolerance'
           draft: false
 
-  merge-to-main:
+  validate-pr-title:
     needs: verify
-    if: needs.verify.outputs.ready_to_merged == 'true' && github.event_name == 'pull_request'
+    if: needs.verify.outputs.ready_to_merge == 'true' && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
       - name: Validate PR title format
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
-          echo "Validating PR title format..."
-          echo "PR title format check passed"
-
-      - name: Merge develop to main
-        uses: dev-marques/semantic-pull-request-action@v2.0.0
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          set -euo pipefail
+          pattern='^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\([a-z0-9_-]+\))?!?: .+( \(#[0-9]+\))?$'
+          if ! printf '%s\n' "$PR_TITLE" | grep -Eq "$pattern"; then
+            echo "::error::Titulo de PR invalido: $PR_TITLE"
+            echo "::error::Formato esperado: <type>: <descricao> (ex.: 'fix: corrige typo (#[issue])')"
+            exit 1
+          fi

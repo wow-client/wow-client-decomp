@@ -492,7 +492,7 @@ void DayNight::DNClouds::Callback_GxTex(EGxTexCommand command, uint32_t width, u
 static int32_t SkySunGlare(const char* command, const char* arguments) {
     int32_t enable;
 
-    if (sscanf(arguments, "%d", &enable) && enable) {
+    if (sscanf(arguments, "%d", &enable) == 1 && enable) {
         ConsoleWrite("SunGlare enabled.  Don't look directly at it.", DEFAULT_COLOR);
         DayNight::g_sunGlare.m_enable = 1;
         DayNight::g_moonGlare.m_enable = 1;

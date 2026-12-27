@@ -65,5 +65,5 @@ void CShaderEffectManager::AddEffectFile(const char* fileName) {
 
     CShaderEffectParser::ParseEffectFile(data, size, CShaderEffectManager::ParseEffectCallback, nullptr);
 
-    delete[] data;
+    SMemFree(data, __FILE__, __LINE__, 0);
 }

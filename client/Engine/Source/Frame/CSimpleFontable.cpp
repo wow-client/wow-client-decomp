@@ -12,7 +12,12 @@ CSimpleFontable::CSimpleFontable() {
 // VERIFY: 85bbcb87 auto
 // OFFSET: [0x004851B0, 0x00485210]
 CSimpleFontable::~CSimpleFontable() {
-    this->SetFontObject(nullptr);
+    // Desvincula direto da fonte: passar por SetFontObject poderia chegar a
+    // FontObjectUpdated (virtual pura) durante a destruicao.
+    if (this->m_fontObject) {
+        this->m_fontObject->RemoveFontable(this);
+        this->m_fontObject = nullptr;
+    }
 }
 
 // VERIFY: c87fff35 auto

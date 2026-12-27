@@ -26,6 +26,7 @@ add_executable(wow_tests
     WowSvcs_tests.cpp
     Base_tests.cpp
     Movement_tests.cpp
+    Images_tests.cpp
     TestStubs.cpp
     # Necessario para os testes reais de WowTime sem linkar a WoWCommon inteira
     # (que arrastaria o cliente todo).
@@ -56,6 +57,8 @@ target_link_libraries(wow_tests PRIVATE
     BlizzardCore
     Os
     Tempest
+    Images
+    jpeg
 )
 
 # Habilitar cobertura para SonarQube (MSVC)

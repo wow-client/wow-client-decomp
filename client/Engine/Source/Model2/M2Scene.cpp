@@ -1632,7 +1632,7 @@ CM2Scene::~CM2Scene() {
         }
     }
 
-    delete[] this->m_lightGrid;
+    SMemFree(this->m_lightGrid, __FILE__, __LINE__, 0);
     delete[] this->m_hitRecs;
     delete[] this->m_hitOrder;
     delete[] this->m_hitVerts;

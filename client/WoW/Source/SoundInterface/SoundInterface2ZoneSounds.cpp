@@ -667,7 +667,7 @@ int32_t SI2::ZoneSoundsUpdate(const void* data, void* param) {
             break;
 
         default:
-            delete timer;
+            SMemFree(timer, __FILE__, __LINE__, 0);
             break;
     }
 

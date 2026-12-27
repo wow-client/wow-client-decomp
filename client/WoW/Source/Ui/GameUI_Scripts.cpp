@@ -1145,7 +1145,7 @@ static int32_t Script_SetBaseMip(lua_State* L) {
 
     CVar* var = CVar::Lookup("baseMip");
     char value[16];
-    SStrPrintf(value, sizeof(value), "%d", 1.0 - lua_tonumber(L, 1));
+    SStrPrintf(value, sizeof(value), "%d", static_cast<int32_t>(1.0 - lua_tonumber(L, 1)));
     var->Set(value, true, false, false, true);
     return 0;
 }
@@ -2457,7 +2457,7 @@ static int32_t Script_GetXPExhaustion(lua_State* L) {
     }
 
     uint32_t experience = player->m_obj->m_guid == ClntObjMgrGetActivePlayer() ? player->m_player->m_playerRestStateExperience : 0;
-    lua_pushnumber(L, experience * rested->m_factor);
+    lua_pushnumber(L, static_cast<lua_Number>(experience) * rested->m_factor);
     return 1;
 }
 

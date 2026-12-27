@@ -304,11 +304,11 @@ static void SeedTextureCallback(EGxTexCommand command, uint32_t width, uint32_t 
     static float s_scaleY = 64.0f / height;
 
     if (command == GxTex_Lock) {
-        s_seedTexels = static_cast<uint32_t*>(SMemAlloc(4 * height * width, __FILE__, __LINE__, 0));
+        s_seedTexels = static_cast<uint32_t*>(SMemAlloc(static_cast<size_t>(width) * height * 4, __FILE__, __LINE__, 0));
 
         for (uint32_t y = 0; y < height; y++) {
             float fy = y * s_scaleY;
-            uint8_t* texel = reinterpret_cast<uint8_t*>(s_seedTexels) + 4 * width * y;
+            uint8_t* texel = reinterpret_cast<uint8_t*>(s_seedTexels) + static_cast<size_t>(width) * y * 4;
 
             for (uint32_t x = 0; x < width; x++) {
                 float noise = PerlinNoise2D(x * s_scaleX, fy, 5);

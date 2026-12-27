@@ -12,7 +12,8 @@ NameCache::NameCache() {
 
 // INLINED
 NameCache::~NameCache() {
-    delete this->m_declinedNames;
+    SMemFree(this->m_declinedNames, __FILE__, __LINE__, 0);
+    this->m_declinedNames = nullptr;
 }
 
 // VERIFY: 0b199304 auto

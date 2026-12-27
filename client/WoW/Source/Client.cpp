@@ -807,7 +807,7 @@ static void LogObjectInfo(CGObject_C* object, const char* label, char* buffer, u
     WOWGUID guid = object->m_obj->m_guid;
 
     char line[260];
-    SStrPrintf(line, sizeof(line), "%s: %s, %016I64X, (%g,%g,%g)\r\n", label, object->GetObjectName(), guid, position.x, position.y, position.z);
+    SStrPrintf(line, sizeof(line), "%s: %s, %016I64X, (%g,%g,%g)\r\n", label, object->GetObjectName(), guid.m_guid, position.x, position.y, position.z);
     SStrPack(buffer, line, size);
 }
 
@@ -1763,7 +1763,7 @@ bool InitializeGlobal() {
         timingTestError->Set(buffer, true, false, false, true);
         timingTestError->Update();
         timingTestError->SetReadOnly(true);
-        ConsolePrintf("Timing test error: %d", timingTestError);
+        ConsolePrintf("Timing test error: %u", s_timeTestError);
     }
 
     g_startup_StringsDB.Load(__FILE__, __LINE__);

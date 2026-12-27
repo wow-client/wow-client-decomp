@@ -57,7 +57,8 @@ CommandLineUTF8::CommandLineUTF8() {
 
 // INLINED
 CommandLineUTF8::~CommandLineUTF8() {
-    delete[] m_commandLine;
+    SMemFree(m_commandLine, __FILE__, __LINE__, 0);
+    m_commandLine = nullptr;
 }
 
 #endif

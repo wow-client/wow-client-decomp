@@ -101,7 +101,7 @@ void CSimpleAlphaAnim::LoadXML(XMLNode* node, CStatus* status) {
 
         if (value < -1.0f || value > 1.0f) {
             const char* name = this->GetName();
-            status->Add(STATUS_WARNING, "%s: Invalid change value: %s. Value must be between %d and %d, inclusive.", name ? name : "<unnamed>", change, -1.0f, 1.0f);
+            status->Add(STATUS_WARNING, "%s: Invalid change value: %s. Value must be between %g and %g, inclusive.", name ? name : "<unnamed>", change, -1.0f, 1.0f);
         }
 
         value = value < -1.0f ? -1.0f : (value < 1.0f ? value : 1.0f);

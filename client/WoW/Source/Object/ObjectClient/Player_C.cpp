@@ -827,7 +827,7 @@ void CGPlayer_C::Shutdown() {
     s_tabardSavePending = 0;
 
     if (s_inspectData) {
-        delete s_inspectData;
+        SMemFree(s_inspectData, __FILE__, __LINE__, 0);
         s_inspectData = nullptr;
     }
 
@@ -1603,17 +1603,17 @@ void __stdcall CGPlayer_C::TalkToRideVehicle(const WOWGUID& guid) {
 // VERIFY: 1e5377fe manual
 // OFFSET: 0x006D29F0
 uint8_t CGPlayer_C::FindSlotIndex(WOWGUID guid) const {
-    uint32_t numSlots = this->m_bag.m_numSlots;
+    int32_t numSlots = this->m_bag.m_numSlots;
 
-    if (!numSlots) {
+    if (numSlots <= 0) {
         return 0xFF;
     }
 
-    for (uint8_t slot = 0; slot < numSlots; slot++) {
-        WOWGUID slotGuid = slot < static_cast<uint32_t>(this->m_bag.m_numSlots) ? this->m_bag.m_slots[slot] : WOWGUID();
+    for (int32_t slot = 0; slot < numSlots; slot++) {
+        WOWGUID slotGuid = this->m_bag.m_slots[slot];
 
         if (slotGuid == guid) {
-            return slot;
+            return slot < 0xFF ? static_cast<uint8_t>(slot) : 0xFF;
         }
     }
 
@@ -9008,7 +9008,7 @@ static void RandomRollNameQueryCallback(int32_t id, const WOWGUID& guid, void* p
         }
     }
 
-    operator delete(roll);
+    SMemFree(roll, __FILE__, __LINE__, 0);
 }
 
 // VERIFY: 7e47e286 manual
@@ -9452,7 +9452,7 @@ int32_t Packet_Group_9(void* param, NETMESSAGE msgId, uint32_t time, CDataStore*
                 CGChat::AddChatMessage(text, CHAT_MSG_SYSTEM, nullptr, 0, nullptr, nullptr, nullptr, WOWGUID(), 0, WOWGUID(), 0, false, nullptr);
             }
 
-            operator delete(roll);
+            SMemFree(roll, __FILE__, __LINE__, 0);
             return 1;
         }
 
@@ -9859,9 +9859,11 @@ uint8_t CGPlayer_C::FindItemSlot(WOWGUID container, const CGItem_C* item) {
         return 0xFF;
     }
 
-    for (uint8_t slot = 0; slot < static_cast<uint32_t>(object->GetBag()->m_numSlots); slot++) {
-        if (object->GetBag()->GetItemGuid(slot) == item->m_obj->m_guid.m_guid) {
-            return slot;
+    int32_t numSlots = object->GetBag()->m_numSlots;
+
+    for (int32_t slot = 0; slot < numSlots; slot++) {
+        if (object->GetBag()->GetItemGuid(static_cast<uint32_t>(slot)) == item->m_obj->m_guid.m_guid) {
+            return slot < 0xFF ? static_cast<uint8_t>(slot) : 0xFF;
         }
     }
 

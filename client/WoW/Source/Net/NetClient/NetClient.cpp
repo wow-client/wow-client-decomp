@@ -751,7 +751,7 @@ void NetClient::Destroy() {
     this->m_netState = NS_UNINITIALIZED;
 
     if (!NetClient::s_clientCount) {
-        ConsolePrintf("Client net stats: %Lu bytes sent, %Lu bytes received, %Lu msec elapsed", s_stats[0], s_stats[3], OsGetAsyncTimeMs() - s_initializeTime);
+        ConsolePrintf("Client net stats: %u bytes sent, %u bytes received, %u msec elapsed", s_stats[0], s_stats[3], OsGetAsyncTimeMs() - s_initializeTime);
     }
 }
 

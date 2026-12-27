@@ -596,7 +596,7 @@ void CGGuildInfo::SaveToFile() {
             GuildMemberInfo* member = CGGuildInfo::m_roster.m_data[i];
             ChrClassesRec* chrClass = g_chrClassesDB.GetRecord(member->m_class);
             AreaTableRec* area = g_areaTableDB.GetRecord(member->m_zoneID);
-            SStrPrintf(line, sizeof(line), "%s\t%i\t%s\t%s\t%s\t%s\t%s\t%i\r\n", member->m_name, member->m_level, chrClass ? chrClass->m_name : "", area ? area->m_areaName : "", stats->m_rankNames[member->m_rank], member->m_note, member->m_officerNote, member->m_lastOnline);
+            SStrPrintf(line, sizeof(line), "%s\t%i\t%s\t%s\t%s\t%s\t%s\t%g\r\n", member->m_name, member->m_level, chrClass ? chrClass->m_name : "", area ? area->m_areaName : "", stats->m_rankNames[member->m_rank], member->m_note, member->m_officerNote, member->m_lastOnline);
             OsWriteFile(file, line, SStrLen(line), &written);
         }
 
