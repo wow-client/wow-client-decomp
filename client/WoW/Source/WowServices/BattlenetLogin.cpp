@@ -1581,7 +1581,7 @@ BattlenetLogin::~BattlenetLogin() {
     this->DestroyTumorManager();
 
     delete this->m_application;
-    delete[] this->m_realmCharacterCounts;
+    SMemFree(this->m_realmCharacterCounts, __FILE__, __LINE__, 0);
 
     this->m_realmCharacterCounts = nullptr;
 

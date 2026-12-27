@@ -55,5 +55,6 @@ HPROPCONTEXT PropCreateContext() {
 }
 
 void PropDeleteContext(HPROPCONTEXT context) {
-    delete context;
+    // Pareado com PropCreateContext (SMemAlloc): liberar com SMemFree, nao delete.
+    SMemFree(context, __FILE__, __LINE__, 0);
 }

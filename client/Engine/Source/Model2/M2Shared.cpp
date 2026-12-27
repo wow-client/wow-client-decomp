@@ -134,12 +134,19 @@ static void MakeSkinFileName(const char* fileName, uint32_t profile, char* resul
     snprintf(result + length, resultSize - length, "%02d.skin", profile);
 }
 
+// HARDENING: a soma offset + sizeof(T) * count pode estourar 32 bits com um M2
+// malformado; a comparacao precisa ser feita em 64 bits.
+template <class T>
+static bool M2RangeFits(uint32_t offset, uint32_t count, uint32_t size) {
+    return offset <= size && static_cast<uint64_t>(offset) + static_cast<uint64_t>(sizeof(T)) * count <= size;
+}
+
 // VERIFY: b5295fba manual
 // OFFSET: [0x00835AE0, 0x00835B30, 0x00835B80, 0x00835BD0, 0x00835C20, 0x00835DF0, 0x00835E40]
 template <class T>
 int32_t M2Init(uint8_t* base, uint32_t size, const M2Data& data, M2Array<T>& array) {
     if (s_sequenceIndex == 0xFFFFFFFF) {
-        if (array.m_offset > size || array.m_offset + sizeof(T) * array.m_count > size) {
+        if (!M2RangeFits<T>(array.m_offset, array.m_count, size)) {
             return 0;
         }
 
@@ -154,7 +161,7 @@ int32_t M2Init(uint8_t* base, uint32_t size, const M2Data& data, M2Array<T>& arr
 template <class T>
 int32_t M2Init(uint8_t* base, uint32_t size, const M2Data& data, M2Array<M2Array<T> >& array) {
     if (s_sequenceIndex == 0xFFFFFFFF) {
-        if (array.m_offset > size || array.m_offset + sizeof(M2Array<T>) * array.m_count > size) {
+        if (!M2RangeFits<M2Array<T>>(array.m_offset, array.m_count, size)) {
             return 0;
         }
 
@@ -236,7 +243,7 @@ int32_t M2Init(uint8_t* base, uint32_t size, const M2Data& data, M2Track<T>& tra
 template <>
 int32_t M2Init<M2Sequence>(uint8_t* base, uint32_t size, const M2Data& data, M2Array<M2Sequence>& array) {
     if (s_sequenceIndex == 0xFFFFFFFF) {
-        if (array.m_offset > size || array.m_offset + sizeof(M2Sequence) * array.m_count > size) {
+        if (!M2RangeFits<M2Sequence>(array.m_offset, array.m_count, size)) {
             return 0;
         }
 
@@ -409,8 +416,23 @@ int32_t CM2Shared::SetVertices(uint32_t texCoordIndex) {
                 M2SkinSection* section = &this->m_skinData->m_skinSections[i];
                 uint32_t end = section->m_vertexStart + section->m_vertexCount;
 
+                // HARDENING: secao de skin corrompida nao pode ler/escrever alem dos buffers.
+                if (section->m_vertexStart >= this->m_skinData->m_vertices.m_count) {
+                    continue;
+                }
+
+                if (end > this->m_skinData->m_vertices.m_count) {
+                    end = this->m_skinData->m_vertices.m_count;
+                }
+
                 for (uint32_t j = section->m_vertexStart; j < end; j++) {
-                    M2Vertex* source = &this->m_data->m_vertices[this->m_skinData->m_vertices[j]];
+                    uint32_t sourceIndex = this->m_skinData->m_vertices[j];
+
+                    if (sourceIndex >= this->m_data->m_vertices.m_count) {
+                        continue;
+                    }
+
+                    M2Vertex* source = &this->m_data->m_vertices[sourceIndex];
                     M2VertexPNT2* vertex = &vertices[j];
                     vertex->m_position = source->m_position;
                     vertex->m_normal = source->m_normal;
@@ -442,8 +464,23 @@ int32_t CM2Shared::SetVertices(uint32_t texCoordIndex) {
                 uint32_t boneOffset = 0x01010101 * instance * section->m_boneCount;
                 uint32_t end = section->m_vertexStart + section->m_vertexCount;
 
+                // HARDENING: secao de skin corrompida nao pode ler/escrever alem dos buffers.
+                if (section->m_vertexStart >= this->m_skinData->m_vertices.m_count) {
+                    continue;
+                }
+
+                if (end > this->m_skinData->m_vertices.m_count) {
+                    end = this->m_skinData->m_vertices.m_count;
+                }
+
                 for (uint32_t j = section->m_vertexStart; j < end; j++) {
-                    memcpy(&vertices[j], &this->m_data->m_vertices[this->m_skinData->m_vertices[j]], sizeof(M2Vertex));
+                    uint32_t sourceIndex = this->m_skinData->m_vertices[j];
+
+                    if (sourceIndex >= this->m_data->m_vertices.m_count) {
+                        continue;
+                    }
+
+                    memcpy(&vertices[j], &this->m_data->m_vertices[sourceIndex], sizeof(M2Vertex));
                     *reinterpret_cast<uint32_t*>(&vertices[j].m_indices) = boneOffset + *reinterpret_cast<uint32_t*>(&this->m_skinData->m_bones[j]);
                 }
             }
@@ -691,7 +728,7 @@ void CM2Shared::SubstituteSimpleShaders() {
 template <>
 int32_t M2Init<M2Texture>(uint8_t* base, uint32_t size, const M2Data& data, M2Array<M2Texture>& array) {
     if (s_sequenceIndex == 0xFFFFFFFF) {
-        if (array.m_offset > size || array.m_offset + sizeof(M2Texture) * array.m_count > size) {
+        if (!M2RangeFits<M2Texture>(array.m_offset, array.m_count, size)) {
             return 0;
         }
 
@@ -787,7 +824,7 @@ uint32_t CM2Shared::AllocInstances(uint32_t count) {
 template <>
 int32_t M2Init<M2Event>(uint8_t* base, uint32_t size, const M2Data& data, M2Array<M2Event>& array) {
     if (s_sequenceIndex == 0xFFFFFFFF) {
-        if (array.m_offset > size || array.m_offset + sizeof(M2Event) * array.m_count > size) {
+        if (!M2RangeFits<M2Event>(array.m_offset, array.m_count, size)) {
             return 0;
         }
 
@@ -1205,8 +1242,23 @@ int32_t CM2Shared::InitializeSkinProfile() {
             M2SkinSection* section = &this->m_skinData->m_skinSections[i];
             uint32_t end = section->m_vertexStart + section->m_vertexCount;
 
+            // HARDENING: secao de skin corrompida nao pode ler/escrever alem dos buffers.
+            if (section->m_vertexStart >= this->m_skinData->m_vertices.m_count) {
+                continue;
+            }
+
+            if (end > this->m_skinData->m_vertices.m_count) {
+                end = this->m_skinData->m_vertices.m_count;
+            }
+
             for (uint32_t j = section->m_vertexStart; j < end; j++) {
-                vertices[j] = this->m_data->m_vertices[this->m_skinData->m_vertices[j]];
+                uint32_t sourceIndex = this->m_skinData->m_vertices[j];
+
+                if (sourceIndex >= this->m_data->m_vertices.m_count) {
+                    continue;
+                }
+
+                vertices[j] = this->m_data->m_vertices[sourceIndex];
 
                 for (uint32_t k = 0; k < section->m_boneInfluences; k++) {
                     vertices[j].m_indices.b[k] = static_cast<uint8_t>(this->m_data->m_boneCombos[section->m_boneComboIndex + this->m_skinData->m_bones[j].b[k]]);
@@ -1231,14 +1283,21 @@ int32_t CM2Shared::InitializeSkinProfile() {
             memcpy(this->m_data->m_vertices.Data(), vertices, sizeof(M2Vertex) * this->m_skinData->m_vertices.m_count);
             delete[] vertices;
         } else {
-            this->m_flags |= 8;
 #if defined(WOWDECOMP_ARCH_64)
             uint32_t bytes = sizeof(M2Vertex) * this->m_skinData->m_vertices.m_count;
             M2Vertex* buffer = static_cast<M2Vertex*>(OsAllocNear(this->m_data, bytes));
+
+            if (!buffer) {
+                delete[] vertices;
+                return 0;
+            }
+
+            this->m_flags |= 8;
             memcpy(buffer, vertices, bytes);
             delete[] vertices;
             this->m_data->m_vertices.Set(buffer);
 #else
+            this->m_flags |= 8;
             this->m_data->m_vertices.Set(vertices);
 #endif
         }
@@ -1273,7 +1332,7 @@ int32_t CM2Shared::InitializeSkinProfile() {
 template <>
 int32_t M2Init<M2Color>(uint8_t* base, uint32_t size, const M2Data& data, M2Array<M2Color>& array) {
     if (s_sequenceIndex == 0xFFFFFFFF) {
-        if (array.m_offset > size || array.m_offset + sizeof(M2Color) * array.m_count > size) {
+        if (!M2RangeFits<M2Color>(array.m_offset, array.m_count, size)) {
             return 0;
         }
 
@@ -1296,7 +1355,7 @@ int32_t M2Init<M2Color>(uint8_t* base, uint32_t size, const M2Data& data, M2Arra
 template <>
 int32_t M2Init<M2TextureWeight>(uint8_t* base, uint32_t size, const M2Data& data, M2Array<M2TextureWeight>& array) {
     if (s_sequenceIndex == 0xFFFFFFFF) {
-        if (array.m_offset > size || array.m_offset + sizeof(M2TextureWeight) * array.m_count > size) {
+        if (!M2RangeFits<M2TextureWeight>(array.m_offset, array.m_count, size)) {
             return 0;
         }
 
@@ -1349,7 +1408,7 @@ int32_t CM2Shared::FinishLoadingSkinProfile(uint32_t size) {
 template <>
 int32_t M2Init<M2CompBone>(uint8_t* base, uint32_t size, const M2Data& data, M2Array<M2CompBone>& array) {
     if (s_sequenceIndex == 0xFFFFFFFF) {
-        if (array.m_offset > size || array.m_offset + sizeof(M2CompBone) * array.m_count > size) {
+        if (!M2RangeFits<M2CompBone>(array.m_offset, array.m_count, size)) {
             return 0;
         }
 
@@ -1372,7 +1431,7 @@ int32_t M2Init<M2CompBone>(uint8_t* base, uint32_t size, const M2Data& data, M2A
 template <>
 int32_t M2Init<M2TextureTransform>(uint8_t* base, uint32_t size, const M2Data& data, M2Array<M2TextureTransform>& array) {
     if (s_sequenceIndex == 0xFFFFFFFF) {
-        if (array.m_offset > size || array.m_offset + sizeof(M2TextureTransform) * array.m_count > size) {
+        if (!M2RangeFits<M2TextureTransform>(array.m_offset, array.m_count, size)) {
             return 0;
         }
 
@@ -1395,7 +1454,7 @@ int32_t M2Init<M2TextureTransform>(uint8_t* base, uint32_t size, const M2Data& d
 template <>
 int32_t M2Init<M2Attachment>(uint8_t* base, uint32_t size, const M2Data& data, M2Array<M2Attachment>& array) {
     if (s_sequenceIndex == 0xFFFFFFFF) {
-        if (array.m_offset > size || array.m_offset + sizeof(M2Attachment) * array.m_count > size) {
+        if (!M2RangeFits<M2Attachment>(array.m_offset, array.m_count, size)) {
             return 0;
         }
 
@@ -1416,7 +1475,7 @@ int32_t M2Init<M2Attachment>(uint8_t* base, uint32_t size, const M2Data& data, M
 template <>
 int32_t M2Init<M2Light>(uint8_t* base, uint32_t size, const M2Data& data, M2Array<M2Light>& array) {
     if (s_sequenceIndex == 0xFFFFFFFF) {
-        if (array.m_offset > size || array.m_offset + sizeof(M2Light) * array.m_count > size) {
+        if (!M2RangeFits<M2Light>(array.m_offset, array.m_count, size)) {
             return 0;
         }
 
@@ -1439,7 +1498,7 @@ int32_t M2Init<M2Light>(uint8_t* base, uint32_t size, const M2Data& data, M2Arra
 template <>
 int32_t M2Init<M2Camera>(uint8_t* base, uint32_t size, const M2Data& data, M2Array<M2Camera>& array) {
     if (s_sequenceIndex == 0xFFFFFFFF) {
-        if (array.m_offset > size || array.m_offset + sizeof(M2Camera) * array.m_count > size) {
+        if (!M2RangeFits<M2Camera>(array.m_offset, array.m_count, size)) {
             return 0;
         }
 
@@ -1462,7 +1521,7 @@ int32_t M2Init<M2Camera>(uint8_t* base, uint32_t size, const M2Data& data, M2Arr
 template <>
 int32_t M2Init<M2Ribbon>(uint8_t* base, uint32_t size, const M2Data& data, M2Array<M2Ribbon>& array) {
     if (s_sequenceIndex == 0xFFFFFFFF) {
-        if (array.m_offset > size || array.m_offset + sizeof(M2Ribbon) * array.m_count > size) {
+        if (!M2RangeFits<M2Ribbon>(array.m_offset, array.m_count, size)) {
             return 0;
         }
 
@@ -1490,7 +1549,7 @@ int32_t M2Init(uint8_t* base, uint32_t size, const M2Data& data, M2Particle& par
 template <>
 int32_t M2Init<M2Particle>(uint8_t* base, uint32_t size, const M2Data& data, M2Array<M2Particle>& array) {
     if (s_sequenceIndex == 0xFFFFFFFF) {
-        if (array.m_offset > size || array.m_offset + sizeof(M2Particle) * array.m_count > size) {
+        if (!M2RangeFits<M2Particle>(array.m_offset, array.m_count, size)) {
             return 0;
         }
 

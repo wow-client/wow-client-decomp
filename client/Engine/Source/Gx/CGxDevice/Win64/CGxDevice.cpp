@@ -98,7 +98,7 @@ int32_t CGxDevice::AdjustWindowRectToWorkArea(float aspectRatio, C2iVector* adju
                 newHeight = maxWidth / aspectRatio + 0.5f;
             } else {
                 workWidth = newWidth + adjust->x;
-                newHeight = newWidth * invAspect;
+                newHeight = static_cast<double>(newWidth) * invAspect;
             }
 
             rect->right = info.rcWork.left + workWidth;

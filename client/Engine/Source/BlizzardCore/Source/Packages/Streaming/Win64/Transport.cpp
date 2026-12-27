@@ -310,7 +310,7 @@ void Blizzard::Streaming::Transport::GetSplitFileURL(const std::string& url, int
     int32_t previous = 0;
 
     if (first != last) {
-        Blizzard::Log::Printf(3, "Logs/Profiling_MPQSplit.log", "Got split %s, %d-d\n", url.c_str(), start, end);
+        Blizzard::Log::Printf(3, "Logs/Profiling_MPQSplit.log", "Got split %s, %lld-%lld\n", url.c_str(), start, end);
     }
 
     if (first > last) {

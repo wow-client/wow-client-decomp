@@ -224,7 +224,7 @@ void CVehiclePassenger_C::OnVehicleTransitionAnimEnd(CGUnit_C* unit, int32_t& do
 // VERIFY: 8979bf0a manual
 // OFFSET: 0x0074A070
 void CVehiclePassenger_C::InitSystem() {
-    delete s_passengerPool;
+    SMemFree(s_passengerPool, __FILE__, __LINE__, 0);
     delete s_pendingPassengers;
 
     uint32_t* pool = static_cast<uint32_t*>(SMemAlloc(sizeof(uint32_t), __FILE__, __LINE__, 0));
@@ -250,7 +250,7 @@ void CVehiclePassenger_C::InitSystem() {
 // OFFSET: 0x0074A160
 void CVehiclePassenger_C::UninitSystem() {
     if (s_passengerPool) {
-        delete s_passengerPool;
+        SMemFree(s_passengerPool, __FILE__, __LINE__, 0);
         s_passengerPool = nullptr;
     }
 

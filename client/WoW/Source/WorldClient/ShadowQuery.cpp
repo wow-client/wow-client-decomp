@@ -76,8 +76,10 @@ void CShadowQuery::FreeBuffers() {
             SMemFree(buffers->m_groupData, nullptr, 0, 0);
         }
 
-        delete[] buffers->m_untextured.m_batches;
-        delete[] buffers->m_textured.m_batches;
+        SMemFree(buffers->m_untextured.m_batches, __FILE__, __LINE__, 0);
+        buffers->m_untextured.m_batches = nullptr;
+        SMemFree(buffers->m_textured.m_batches, __FILE__, __LINE__, 0);
+        buffers->m_textured.m_batches = nullptr;
     }
 }
 

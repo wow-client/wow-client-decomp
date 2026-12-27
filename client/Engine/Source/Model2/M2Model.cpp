@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstring>
 #include <new>
+#include <random>
 #include <xmmintrin.h>
 #if defined(_MSC_VER)
 #include <malloc.h>
@@ -1570,13 +1571,33 @@ int32_t CM2Model::BoneHasParent(uint32_t boneId) {
 // VERIFY: 781d6a98 manual
 // OFFSET: 0x00826B00
 void CM2Model::SetupBoneSequence(uint16_t sequenceIndex, M2SequenceFallback fallback, uint32_t time, float speed, M2ModelBoneSeq* boneSequence) {
+    if (sequenceIndex >= this->m_shared->m_data->m_sequences.m_count) {
+        return;
+    }
+
     M2Sequence* sequence = &this->m_shared->m_data->m_sequences[sequenceIndex];
-    int32_t minRepeat = sequence->m_replay.m_l;
-    int32_t random = rand();
-    uint32_t startOffset = 0;
-    uint32_t repeats = minRepeat + (sequence->m_replay.m_h - minRepeat) * random / 0x8000;
+
+    // HARDENING: replay vem do arquivo M2; usa 64 bits e faixa valida para nao
+    // estourar a multiplicacao nem gerar repeat negativo (convertido a uint32).
+    int64_t minRepeat = sequence->m_replay.m_l;
+    int64_t maxRepeat = sequence->m_replay.m_h;
+
+    if (minRepeat < 0) {
+        minRepeat = 0;
+    }
+
+    if (maxRepeat < minRepeat) {
+        maxRepeat = minRepeat;
+    }
+
+    // Facilidades de <random> em vez de rand() (Sonar S5020/S2245).
+    static std::mt19937 randomGenerator(1);
+    std::uniform_int_distribution<int32_t> randomDistribution(0, 0x7FFF);
+    int64_t random = randomDistribution(randomGenerator);
+    uint32_t repeats = static_cast<uint32_t>(minRepeat + (maxRepeat - minRepeat) * random / 0x8000);
     repeats += repeats == 0;
     uint32_t duration = repeats * sequence->m_duration;
+    uint32_t startOffset = 0;
 
     if (fallback.m_mode == 1 || fallback.m_mode == 3) {
         speed = -speed;
@@ -6852,15 +6873,14 @@ void CM2Model::SetBoneSequence(uint32_t boneId, uint32_t sequenceId, uint32_t va
                 }
             }
         } else {
-            for (index = 0; index < data->m_sequences.m_count; index++) {
-                if (data->m_sequences[index].m_id == fallback.m_id) {
+            uint32_t sequenceIndex = 0;
+            for (; sequenceIndex < data->m_sequences.m_count; sequenceIndex++) {
+                if (data->m_sequences[sequenceIndex].m_id == fallback.m_id) {
                     break;
                 }
             }
 
-            if (index >= data->m_sequences.m_count) {
-                index = 0xFFFF;
-            }
+            index = sequenceIndex < data->m_sequences.m_count && sequenceIndex < 0xFFFF ? static_cast<uint16_t>(sequenceIndex) : 0xFFFF;
         }
 
         this->PickRandomSequenceVariation(&variation, &index);

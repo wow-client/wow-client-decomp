@@ -609,18 +609,18 @@ static void realize_virt_arrays(j_common_ptr cinfo) {
   maximum_space = 0;
   for (sptr = mem->virt_sarray_list; sptr != NULL; sptr = sptr->next) {
     if (sptr->mem_buffer == NULL) { /* if not realized yet */
-      space_per_minheight += (long) sptr->maxaccess *
-			     (long) sptr->samplesperrow * SIZEOF(JSAMPLE);
-      maximum_space += (long) sptr->rows_in_array *
-		       (long) sptr->samplesperrow * SIZEOF(JSAMPLE);
+      space_per_minheight += (long) ((size_t) sptr->maxaccess *
+			     sptr->samplesperrow * SIZEOF(JSAMPLE));
+      maximum_space += (long) ((size_t) sptr->rows_in_array *
+		       sptr->samplesperrow * SIZEOF(JSAMPLE));
     }
   }
   for (bptr = mem->virt_barray_list; bptr != NULL; bptr = bptr->next) {
     if (bptr->mem_buffer == NULL) { /* if not realized yet */
-      space_per_minheight += (long) bptr->maxaccess *
-			     (long) bptr->blocksperrow * SIZEOF(JBLOCK);
-      maximum_space += (long) bptr->rows_in_array *
-		       (long) bptr->blocksperrow * SIZEOF(JBLOCK);
+      space_per_minheight += (long) ((size_t) bptr->maxaccess *
+			     bptr->blocksperrow * SIZEOF(JBLOCK));
+      maximum_space += (long) ((size_t) bptr->rows_in_array *
+		       bptr->blocksperrow * SIZEOF(JBLOCK));
     }
   }
 

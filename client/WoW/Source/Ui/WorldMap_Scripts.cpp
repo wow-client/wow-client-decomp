@@ -694,8 +694,8 @@ static int32_t Script_UpdateMapHighlight(lua_State* L) {
                 offsetY = rec->m_locTop - transformedX;
             }
 
-            float invWidth = 1.0 / parentWidth;
-            float invHeight = 1.0 / parentHeight;
+            double invWidth = 1.0 / parentWidth;
+            double invHeight = 1.0 / parentHeight;
             lua_pushnumber(L, invWidth * width);
             lua_pushnumber(L, invHeight * height);
             lua_pushnumber(L, invWidth * offsetX);

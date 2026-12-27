@@ -2635,7 +2635,7 @@ int32_t CGxDeviceD3d::ICreateD3dDevice(const CGxFormat& format) {
     this->ISetCaps(format);
     this->Log(this->m_caps);
     CGxDevice::Log("\tNVAPI: %d", this->m_d3dNVAPI);
-    CGxDevice::Log("\tstereoHandle: %x", this->m_d3dStereoHandle);
+    CGxDevice::Log("\tstereoHandle: %p", this->m_d3dStereoHandle);
 
     this->IStateSetD3DDefaults();
     this->DeviceSetGamma(this->m_gammaRamp);
@@ -3939,6 +3939,9 @@ void CGxDeviceD3d::DeviceReadDepths(CiRect& rect, TSGrowableArray<float>& depths
 
     uint32_t count = (rect.maxY - rect.minY) * (rect.maxX - rect.minX);
     depths.SetCount(count);
+
+    // Fiel ao original (0x006A1950): o backend D3D9 do cliente 3.3.5a apenas
+    // zera o buffer; a leitura real de depth existe somente no backend OpenGL.
     memset(depths.Ptr(), 0, sizeof(float) * count);
 }
 

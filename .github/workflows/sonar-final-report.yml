@@ -1,0 +1,273 @@
+name: Sonar final report
+
+# Causa (#191): ci.yml so dispara como pull_request para develop; PRs para
+# main recebem apenas checks de push, sem contexto de PR, e o app do
+# SonarCloud nao decora/comenta. Este workflow publica um comentario final
+# unico no PR com o veredito do Sonar derivado dos check runs.
+# Guardas fail-closed de postagem: SEM check do Sonar concluido para o
+# commit, ou com algum pendente/em andamento, encerra SEM comentar (nunca
+# posta NONE/pendente como veredito). Erros de pulls.get/listForRef lancam
+# erro e falham o job (nunca fail-open).
+# Re-disparo pos-conclusao: workflow_run (CI) e check_run completed
+# (conclusao tardia do check do app SonarCloud, filtrado pelo nome no job).
+# LIMITACAO PRE-PROMOCAO: workflow_run/check_run so disparam a partir da
+# versao deste workflow no branch default (main); ate o merge
+# develop -> main, PRs para develop contam com a decoracao do bot do
+# SonarCloud no proprio PR, e a execucao via pull_request nao posta
+# veredito prematuro (apenas apaga marker obsoleto se o bot ja comentou).
+# Anti-duplicacao simetrica: se sonarqube-cloud-us[bot] ja comentou, nenhum
+# marker e criado/atualizado e marker preexistente e APAGADO. Upsert do
+# marker so quando nao ha comentario do bot.
+on:
+  pull_request:
+    branches: [develop, main]
+  workflow_run:
+    workflows: ["CI - Build and Quality Pipeline"]
+    types: [completed]
+  check_run:
+    types: [completed]
+
+permissions:
+  contents: read
+  pull-requests: write
+  checks: read
+
+# Grupo unico por numero do PR (pull_request, workflow_run via
+# pull_requests[0] e check_run via pull_requests[0]; fallback para o SHA
+# apenas quando o payload nao traz PR - nesse caso o script resolve o PR
+# via associacao commit -> PRs) serializa check-then-create por PR.
+concurrency:
+  group: sonar-final-pr-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.event.check_run.pull_requests[0].number || github.event.workflow_run.head_sha || github.event.check_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  sonar-report:
+    name: Report Sonar final verdict
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Coletar veredito do Sonar e atualizar comentario
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          script: |
+            const marker = '<!-- sonar-final-report -->';
+            const sonarNames = ['SonarQube Analysis', 'SonarCloud Code Analysis'];
+            const { owner, repo } = context.repo;
+            const payload = context.payload;
+
+            // check_run: so reage a conclusao dos checks do Sonar; qualquer
+            // outro check encerrando nao deve rodar este workflow a toa.
+            if (payload.check_run && !sonarNames.includes(payload.check_run.name)) {
+              core.info(`check_run "${payload.check_run.name}" nao e um check do Sonar; encerrando.`);
+              return;
+            }
+
+            const sanitize = (v) => String(v ?? '').replace(/[`\r\n]/g, '');
+
+            let prNumber = null;
+            let sha = null;
+            async function resolvePrNumberFromSha(commitSha) {
+              // Falha aqui e fail-closed: sem saber o PR, falhar o job e
+              // nunca postar/comentar no lugar errado.
+              const assoc = await github.paginate(
+                github.rest.repos.listPullRequestsAssociatedWithCommit,
+                { owner, repo, commit_sha: commitSha }
+              );
+              const open = assoc.find(p => p.state === 'open') || assoc[0];
+              return open ? open.number : null;
+            }
+            if (payload.pull_request) {
+              prNumber = payload.pull_request.number;
+              sha = payload.pull_request.head.sha;
+            } else if (payload.workflow_run) {
+              sha = payload.workflow_run.head_sha;
+              const prs = payload.workflow_run.pull_requests || [];
+              if (prs.length) prNumber = prs[0].number;
+              if (!prNumber && sha) prNumber = await resolvePrNumberFromSha(sha);
+            } else if (payload.check_run) {
+              sha = payload.check_run.head_sha;
+              const prs = payload.check_run.pull_requests || [];
+              if (prs.length) prNumber = prs[0].number;
+              if (!prNumber && sha) prNumber = await resolvePrNumberFromSha(sha);
+            }
+            if (!prNumber || !sha) {
+              core.warning('PR ou head SHA nao identificado neste evento; nada a comentar.');
+              return;
+            }
+
+            // Guarda anti-obsoleto: so comenta o head atual do PR.
+            // Erro de pulls.get e fail-closed (throw), nunca fail-open.
+            const cur = await github.rest.pulls.get({ owner, repo, pull_number: prNumber })
+              .catch(e => { throw new Error(`Nao foi possivel reler o PR #${prNumber}: ${e.message}`); });
+            const baseRef = sanitize(cur.data.base.ref);
+            if (cur.data.head.sha !== sha) {
+              core.warning(`Evento stale (sha ${sha.slice(0, 7)} != head atual ${cur.data.head.sha.slice(0, 7)}); encerrando sem postar veredito.`);
+              return;
+            }
+
+            // Erro de listForRef e fail-closed (throw), nunca fail-open.
+            const checks = await github.paginate(github.rest.checks.listForRef, {
+              owner, repo, ref: sha, per_page: 100
+            }).catch(e => { throw new Error(`Checks indisponiveis para ${sha}: ${e.message}`); });
+            const latestByName = new Map();
+            for (const c of checks) {
+              if (!sonarNames.includes(c.name)) continue;
+              const prev = latestByName.get(c.name);
+              const t = Date.parse(c.started_at || c.created_at || 0);
+              const pt = prev ? Date.parse(prev.started_at || prev.created_at || 0) : -1;
+              if (!prev || t >= pt) latestByName.set(c.name, c);
+            }
+            const sonarChecks = sonarNames.map(n => latestByName.get(n)).filter(Boolean);
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number: prNumber, per_page: 100
+            });
+
+            // Anti-duplicacao simetrica: havendo comentario do bot do
+            // SonarCloud, apagar qualquer marker preexistente (veredito
+            // obsoleto ao lado do bot) e nunca criar/atualizar o nosso.
+            // Isto e limpeza, nao postagem de veredito: vale mesmo antes de
+            // os checks existirem/concluirem para o head atual.
+            const sonarBot = comments.find(c => /sonarqube-cloud/i.test(c.user?.login || ''));
+            if (sonarBot) {
+              const staleMarkers = comments.filter(c2 => c2.user?.type === 'Bot' && c2.body?.includes(marker));
+              for (const stale of staleMarkers) {
+                await github.rest.issues.deleteComment({ owner, repo, comment_id: stale.id });
+                core.info(`Marker obsoleto ${stale.id} apagado (bot do SonarCloud ja comentou).`);
+              }
+              core.info('App do SonarCloud ja comentou neste PR; nao duplicar a decoracao.');
+              return;
+            }
+
+            // Guardas fail-closed de postagem: sem NENHUM check do Sonar,
+            // nunca postar "NONE"/"nao reportado" como veredito; com algum
+            // pendente/em andamento, aguardar o re-disparo pos-conclusao
+            // (workflow_run/check_run completed) e encerrar SEM comentar.
+            if (!sonarChecks.length) {
+              core.info('Nenhum check do Sonar para este commit; encerrando sem postar veredito.');
+              return;
+            }
+            if (sonarChecks.some(c => c.status !== 'completed')) {
+              core.info('Check do Sonar ainda pendente/em andamento; encerrando sem postar veredito (o re-disparo pos-conclusao postara o final).');
+              return;
+            }
+
+            // Project key lido do sonar-project.properties no head SHA (sem token inventado).
+            let projectKey = null;
+            try {
+              const f = await github.rest.repos.getContent({
+                owner, repo, path: 'sonar-project.properties', ref: sha
+              });
+              const text = Buffer.from(f.data.content, 'base64').toString('utf8');
+              const m = text.match(/^sonar\.projectKey\s*=\s*(\S.*?)\s*$/m);
+              if (m) {
+                let v = m[1].trim();
+                if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+                  v = v.slice(1, -1).trim();
+                }
+                projectKey = v.split(/\s+/)[0] || null;
+              }
+            } catch (e) {
+              core.warning(`sonar-project.properties ilegivel: ${e.message}`);
+            }
+
+            // Veredito: API do Sonar SOMENTE com escopo do PR
+            // (pullRequest=<numero>), senao o resultado e o do branch
+            // default. Se a API falhar ou nao houver token, o texto deixa
+            // explicito que foi derivado dos check runs e NAO afirma
+            // "Quality Gate passed" como fato da API: um job de CI sem
+            // sonar.qualitygate.wait conclui success mesmo com o Quality
+            // Gate reprovado. Measures tambem com pullRequest=<numero>.
+            const token = process.env.SONAR_TOKEN || '';
+            let qg = null;
+            let measures = [];
+            if (token && projectKey) {
+              const headers = { Authorization: `Bearer ${token}` };
+              try {
+                const resp = await fetch(
+                  `https://sonarqube.us/api/qualitygates/project_status?projectKey=${encodeURIComponent(projectKey)}&pullRequest=${encodeURIComponent(prNumber)}`,
+                  { headers }
+                );
+                if (resp.ok) {
+                  const j = await resp.json();
+                  qg = j.projectStatus?.status || null;
+                } else {
+                  core.warning(`API do Sonar respondeu HTTP ${resp.status}; usando check runs.`);
+                }
+              } catch (e) {
+                core.warning(`Falha na API do Sonar (${e.message}); usando check runs.`);
+              }
+              try {
+                const mresp = await fetch(
+                  `https://sonarqube.us/api/measures/component?component=${encodeURIComponent(projectKey)}&metricKeys=new_coverage,new_duplicated_lines_density,new_blocker_violations,new_critical_violations&pullRequest=${encodeURIComponent(prNumber)}`,
+                  { headers }
+                );
+                if (mresp.ok) {
+                  const mj = await mresp.json();
+                  measures = mj.component?.measures || [];
+                } else {
+                  core.warning(`API de measures do Sonar respondeu HTTP ${mresp.status} (escopo PR #${prNumber}).`);
+                }
+              } catch (e) {
+                core.warning(`Falha na API de measures do Sonar (${e.message}); usando check runs.`);
+              }
+            }
+            const fallback = !qg;
+            const verdict = qg
+              ? `Quality Gate (API do Sonar, escopo do PR #${prNumber}): **${sanitize(qg)}**`
+              : `Veredito derivado dos check runs (Quality Gate da API indisponível)`;
+
+            const icon = (c) => {
+              if (c.status !== 'completed') return '⏳';
+              if (c.conclusion === 'success') return '✅';
+              if (c.conclusion === 'skipped' || c.conclusion === 'neutral') return '➖';
+              return '❌';
+            };
+            const lines = [
+              marker,
+              `## Sonar — veredito final (PR #${prNumber})`,
+              '',
+              `${verdict}  `,
+              ...(fallback ? sonarChecks.map(c2 => `Check ${c2.name}: ${c2.conclusion ?? 'em andamento'}`) : []),
+              `Commit: \`${sha}\`  `,
+              `Base: \`${baseRef}\`  `,
+              `Evento: \`${context.eventName}\``,
+              ''
+            ];
+            if (fallback) {
+              lines.push('_Derivado dos check runs (Quality Gate da API indisponível): os status abaixo sao dos checks do SonarCloud/GitHub e nao equivalem, por si so, ao Quality Gate da API._', '');
+            }
+            if (measures.length) {
+              lines.push('| Metrica (escopo do PR) | Valor |', '| --- | --- |');
+              for (const mm of measures) {
+                lines.push(`| ${sanitize(mm.metric)} | ${sanitize(mm.value)} |`);
+              }
+              lines.push('');
+            }
+            // sonarChecks nao vazio e todos completed (guardas acima).
+            lines.push('| Check | Status | Conclusao |', '| --- | --- | --- |');
+            for (const c of sonarChecks) {
+              const link = c.html_url ? ` [detalhes](${c.html_url})` : '';
+              lines.push(`| ${c.name} | ${c.status} | ${icon(c)} ${c.conclusion ?? 'em andamento'}${link} |`);
+            }
+            if (projectKey) {
+              const encKey = encodeURIComponent(projectKey);
+              lines.push('', `Dashboard: [${encKey}](https://sonarqube.us/dashboard?id=${encKey}&pullRequest=${encodeURIComponent(prNumber)})`);
+            }
+            if (fallback) {
+              // Rodape de fonte: presente sempre que o fallback for usado,
+              // haja token ou nao (nunca some quando a API falha com token).
+              lines.push('', '_Fonte: derivado dos check runs (Quality Gate da API indisponível) — nao afirmar "Quality Gate passed" a partir do check run._');
+            }
+            lines.push('', '_Atualizado automaticamente (comentario unico). Se o app do SonarCloud comentar, este marker sera apagado e nao sera recriado._');
+            const body = lines.join('\n');
+
+            // Upsert somente quando NAO ha bot (garantido acima).
+            const existing = comments.find(c => c.user?.type === 'Bot' && c.body?.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number: prNumber, body });
+            }
