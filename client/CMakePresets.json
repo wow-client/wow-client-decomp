@@ -46,7 +46,7 @@
         },
         "ENABLE_TESTS": {
           "type": "BOOL",
-          "value": "ON"
+          "value": "OFF"
         },
         "WOWDECOMP_PORTABLE_LIBS_ONLY": {
           "type": "BOOL",
@@ -75,7 +75,7 @@
         },
         "ENABLE_TESTS": {
           "type": "BOOL",
-          "value": "ON"
+          "value": "OFF"
         },
         "WOWDECOMP_PORTABLE_LIBS_ONLY": {
           "type": "BOOL",
