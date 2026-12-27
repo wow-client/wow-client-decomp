@@ -27,6 +27,7 @@ add_executable(wow_tests
     Base_tests.cpp
     Movement_tests.cpp
     Images_tests.cpp
+    AbiBaseline_tests.cpp
     TestStubs.cpp
     # Necessario para os testes reais de WowTime sem linkar a WoWCommon inteira
     # (que arrastaria o cliente todo).
