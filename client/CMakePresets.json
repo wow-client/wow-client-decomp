@@ -1,0 +1,127 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 21,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "clion-msvc-x64",
+      "displayName": "CLion MSVC x64",
+      "description": "Windows x64 configuration for CLion with tests enabled.",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/../build/clion-msvc-x64",
+      "cacheVariables": {
+        "ENABLE_TESTS": {
+          "type": "BOOL",
+          "value": "ON"
+        }
+      },
+      "vendor": {
+        "jetbrains.com/clion": {
+          "toolchain": "Visual Studio"
+        }
+      }
+    },
+    {
+      "name": "linux-gcc",
+      "displayName": "Linux GCC (portable libs)",
+      "description": "Linux x86_64, Ninja + GCC, portable library subset only (WowClient is Windows-only). Override type: -DCMAKE_BUILD_TYPE=Release",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/../build/linux-gcc",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": {
+          "type": "STRING",
+          "value": "Debug"
+        },
+        "CMAKE_C_COMPILER": {
+          "type": "FILEPATH",
+          "value": "gcc"
+        },
+        "CMAKE_CXX_COMPILER": {
+          "type": "FILEPATH",
+          "value": "g++"
+        },
+        "ENABLE_TESTS": {
+          "type": "BOOL",
+          "value": "ON"
+        },
+        "WOWDECOMP_PORTABLE_LIBS_ONLY": {
+          "type": "BOOL",
+          "value": "ON"
+        }
+      }
+    },
+    {
+      "name": "linux-clang",
+      "displayName": "Linux Clang (portable libs)",
+      "description": "Linux x86_64, Ninja + Clang, portable library subset only (WowClient is Windows-only). Override type: -DCMAKE_BUILD_TYPE=Release",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/../build/linux-clang",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": {
+          "type": "STRING",
+          "value": "Debug"
+        },
+        "CMAKE_C_COMPILER": {
+          "type": "FILEPATH",
+          "value": "clang"
+        },
+        "CMAKE_CXX_COMPILER": {
+          "type": "FILEPATH",
+          "value": "clang++"
+        },
+        "ENABLE_TESTS": {
+          "type": "BOOL",
+          "value": "ON"
+        },
+        "WOWDECOMP_PORTABLE_LIBS_ONLY": {
+          "type": "BOOL",
+          "value": "ON"
+        }
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "wowclient-debug",
+      "displayName": "Build WowClient (Debug x64)",
+      "configurePreset": "clion-msvc-x64",
+      "configuration": "Debug",
+      "targets": [
+        "WowClient"
+      ]
+    },
+    {
+      "name": "wowclient-release",
+      "displayName": "Build WowClient (Release x64)",
+      "configurePreset": "clion-msvc-x64",
+      "configuration": "Release",
+      "targets": [
+        "WowClient"
+      ]
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "tests-debug",
+      "displayName": "CTest (Debug x64)",
+      "configurePreset": "clion-msvc-x64",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "tests-release",
+      "displayName": "CTest (Release x64)",
+      "configurePreset": "clion-msvc-x64",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}

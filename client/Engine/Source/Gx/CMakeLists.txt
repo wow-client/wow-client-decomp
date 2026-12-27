@@ -13,10 +13,14 @@ target_include_directories(Gx
         ${CMAKE_SOURCE_DIR}
 )
 
-target_link_libraries(Gx
-    PRIVATE
-        d3d9.lib
-)
+if (WIN32)
+    # d3d9.lib e import lib do SDK Windows; em nao-Windows os devices D3D ja sao
+    # excluidos acima e este link nao pode existir (bloqueante de configure/link).
+    target_link_libraries(Gx
+        PRIVATE
+            d3d9.lib
+    )
+endif ()
 
 if (WIN32)
     target_link_libraries(Gx

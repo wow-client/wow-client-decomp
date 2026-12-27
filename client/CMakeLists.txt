@@ -20,9 +20,26 @@ option(ENABLE_TESTS "Build unit tests" OFF)
 # Uso: cmake ... -DENABLE_ASAN=ON  (apenas x64, Debug/RelWithDebInfo)
 option(ENABLE_ASAN "Enable AddressSanitizer (MSVC x64)" OFF)
 
-if (NOT CMAKE_SYSTEM_NAME MATCHES "Windows")
-    message(FATAL_ERROR "wowdecomp targets Windows only.")
-endif()
+# Build completo (WowClient/render/rede) segue Windows-only. Fora do Windows o
+# configure so completa no subconjunto portavel (padrao ON em nao-Windows);
+# -DWOWDECOMP_PORTABLE_LIBS_ONLY=OFF em nao-Windows e erro explicito, nao trava generica.
+if (NOT WIN32)
+    set(_WOWDECOMP_PORTABLE_DEFAULT ON)
+else ()
+    set(_WOWDECOMP_PORTABLE_DEFAULT OFF)
+endif ()
+option(WOWDECOMP_PORTABLE_LIBS_ONLY
+    "Build only portable libraries (required on non-Windows; WowClient target is Windows-only)"
+    ${_WOWDECOMP_PORTABLE_DEFAULT})
+if (NOT WIN32 AND NOT WOWDECOMP_PORTABLE_LIBS_ONLY)
+    message(FATAL_ERROR
+        "Full wowdecomp build (WowClient executable) is Windows-only. "
+        "On this platform reconfigure with -DWOWDECOMP_PORTABLE_LIBS_ONLY=ON "
+        "to build the portable library subset (currently: jpeg).")
+endif ()
+if (WOWDECOMP_PORTABLE_LIBS_ONLY)
+    message(STATUS "WOWDECOMP_PORTABLE_LIBS_ONLY: building portable library subset only; WowClient target excluded.")
+endif ()
 
 # x64 is the target. Win32 stays buildable: it is the configuration whose struct layouts can be
 # checked against Wow.exe 3.3.5a (12340).
@@ -46,13 +63,15 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
-add_compile_definitions(
-    WIN32
-    _WINDOWS
-    NOMINMAX
-    WIN32_LEAN_AND_MEAN
-    _CRT_SECURE_NO_WARNINGS
-)
+add_compile_definitions(NOMINMAX)
+if (WIN32)
+    add_compile_definitions(
+        WIN32
+        _WINDOWS
+        WIN32_LEAN_AND_MEAN
+        _CRT_SECURE_NO_WARNINGS
+    )
+endif ()
 
 # Off by default: the client checks MPQ file MD5s (signaturefile) and GlueXML/FrameXML/AddOn .toc.sig files like the
 # original. ON accepts unsigned or modified game data and interface files.
@@ -72,7 +91,8 @@ add_custom_target(WaystoneVersion
 include_directories(${CMAKE_BINARY_DIR}/generated)
 
 # Third-party code is linked, not decompiled, for now.
-if (EXISTS ${CMAKE_SOURCE_DIR}/ThirdParty/CMakeLists.txt)
+# Fora do subconjunto portavel: as libs de ThirdParty nao sao necessarias as libs portaveis.
+if (NOT WOWDECOMP_PORTABLE_LIBS_ONLY AND EXISTS ${CMAKE_SOURCE_DIR}/ThirdParty/CMakeLists.txt)
     add_subdirectory(ThirdParty)
 endif ()
 
@@ -102,8 +122,21 @@ endif ()
 # conhecidos (enums unsigned, conversoes) que serao tratados em lotes.
 if (MSVC)
     add_compile_options(/W4)
+else ()
+    # -Wno-register: C legado de terceiros (jpeg) e compilado como C++ (LANGUAGE CXX)
+    # e usa `register`, invalido em C++17 no Clang (GCC aceita como extensao).
+    add_compile_options(-Wall -Wextra -Wno-register)
 endif ()
 
+if (WOWDECOMP_PORTABLE_LIBS_ONLY)
+    # Subconjunto portavel medido em Linux real (F1, container Ubuntu/GCC+Clang):
+    # somente jpeg compila hoje (windows.h apenas sob USE_WINDOWS_MESSAGEBOX).
+    # BLPFile/ConsoleBase/Images foram testados e EXCLUIDOS: falham por headers
+    # transitivos, nao proprios - BlizzardCore/System/Lock/Lock.h (windows.h) e
+    # Storm/H/Types.h|storm.h|stpl.h (STORMAPI/type_info.raw_name MSVC).
+    # Os/Storm/Gx/rede/WoW ficam para #203/#205/#206; Base tambem depende de Storm.
+    add_subdirectory(Engine/Source/jpeg)
+else ()
 add_subdirectory(Engine/Source/BLPFile)
 add_subdirectory(Engine/Source/Base)
 add_subdirectory(Engine/Source/BlizzardCore)
@@ -153,12 +186,17 @@ add_subdirectory(WoW/Source)
 if (WIN32)
     add_subdirectory(Tools/WowClient)
 endif ()
-if (WOWDECOMP_ARCH_64)
+if (WIN32 AND WOWDECOMP_ARCH_64)
     add_subdirectory(Tools/XvidDecoder)
 endif ()
+endif () # WOWDECOMP_PORTABLE_LIBS_ONLY
 
-add_dependencies(Glue WaystoneVersion)
-add_dependencies(Ui WaystoneVersion)
+if (TARGET Glue)
+    add_dependencies(Glue WaystoneVersion)
+endif ()
+if (TARGET Ui)
+    add_dependencies(Ui WaystoneVersion)
+endif ()
 
 foreach (target Wow WowClient MapViewer M2Viewer GxTest MpqTest BlpTest DbcTest AssetCheck)
     if (TARGET ${target})
@@ -172,7 +210,11 @@ if (CMAKE_BUILD_TYPE STREQUAL "Coverage" OR CMAKE_COVERAGE)
     set(ENABLE_TESTS ON)
 endif()
 
-if (ENABLE_TESTS)
+if (ENABLE_TESTS AND WOWDECOMP_PORTABLE_LIBS_ONLY)
+    # wow_tests linka Os/Storm/BlizzardCore/WoW (nao portados, #203/#205/#206):
+    # no subconjunto portavel o configure completa sem o executavel de testes.
+    message(WARNING "WOWDECOMP_PORTABLE_LIBS_ONLY: Tests/ skipped (wow_tests depends on Os/Storm/WoW, not yet portable).")
+elseif (ENABLE_TESTS)
     # enable_testing no diretorio raiz: sem isto o CTestTestfile fica so em
     # Tests/ e `ctest` na raiz da build nao encontra teste nenhum.
     enable_testing()
