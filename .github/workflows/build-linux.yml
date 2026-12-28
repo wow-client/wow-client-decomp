@@ -1,0 +1,146 @@
+name: Build Linux
+
+on:
+  push:
+    branches: [next-develop, next-main, develop, main]
+  pull_request:
+    branches: [next-develop, next-main, develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (Linux x64)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        compiler: [gcc, clang]
+    
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ make ninja-build
+
+      - name: Configure
+        run: |
+          cmake -S client -B build/linux -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DENABLE_TESTS=ON \
+            -DWOWDECOMP_PORTABLE_LIBS_ONLY=ON
+
+      - name: Build
+        run: cmake --build build/linux --parallel
+
+      - name: Run tests
+        run: |
+          cd build/linux
+          ctest --output-on-failure
+
+      - name: Verify artifact
+        run: |
+          if [ -f "client/bin/Release/libwow.so" ]; then
+            echo "OK: libwow.so built successfully"
+            file client/bin/Release/libwow.so
+          elif [ -f "build/linux/libwow.a" ]; then
+            echo "OK: libwow.a built successfully"
+            file build/linux/libwow.a
+          else
+            echo "Checking build output..."
+            find build/linux -name "*.a" -o -name "*.so" 2>/dev/null || echo "No library artifacts found"
+          fi
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: wow-linux-${{ matrix.compiler }}
+          path: |
+            build/linux/*.a
+            client/bin/Release/*.so
+            build/linux/lib/*
+          if-no-files-found: error
+
+  sonarqube:
+    name: SonarQube Analysis
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      HAS_SONAR_TOKEN: ${{ secrets.SONAR_TOKEN != '' }}
+    
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+
+      - name: Configure (Ninja + Coverage)
+        run: |
+          cmake -S client -B build/sonar -G Ninja \
+            -DCMAKE_BUILD_TYPE=Coverage \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DENABLE_TESTS=ON \
+            -DWOWDECOMP_PORTABLE_LIBS_ONLY=ON
+
+      - name: Build + Tests
+        run: cmake --build build/sonar --parallel
+
+      - name: Run tests
+        run: |
+          cd build/sonar
+          ctest --output-on-failure --verbose
+        continue-on-error: false
+
+      - name: Generate Coverage Report
+        uses: codecov/codecov-action@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          files: build/sonar/coverage.xml
+          fail_ci_if_error: false
+          verbose: true
+
+      - name: Set up Java 17
+        if: env.HAS_SONAR_TOKEN == 'true'
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install SonarScanner CLI
+        if: env.HAS_SONAR_TOKEN == 'true'
+        run: |
+          VERSION=21.1.0.44088
+          wget -q "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-${VERSION}-linux.zip" -O scanner.zip
+          unzip -q scanner.zip -d .
+          echo "SONAR_SCANNER_HOME=$(pwd)/sonar-scanner-${VERSION}" >> $GITHUB_ENV
+          echo "$HOME/.sonar/scanner" >> $GITHUB_PATH
+
+      - name: Sonar scan
+        if: env.HAS_SONAR_TOKEN == 'true'
+        run: |
+          VERSION=${{ env.SONAR_SCANNER_HOME }}
+          export PATH="${VERSION}/bin:$PATH"
+          sonar-scanner \
+            -Dsonar.host.url=https://sonarqube.us \
+            -Dsonar.token=${{ secrets.SONAR_TOKEN }} \
+            -Dsonar.projectVersion=${{ github.ref_name }}-${{ github.sha }} \
+            -Dsonar.cfamily.build-swrap.outputs=false \
+            -Dsonar.cfamily.cache.enabled=true \
+            -Dsonar.cfamily.threads=$NUMBER_OF_PROCESSORS \
+            -Dsonar.sources=client/WoW/Source,client/Engine/Source \
+            -Dsonar.tests=client/Tests \
+            -Dsonar.test.inclusions=client/Tests/**/*.cpp,client/Tests/**/*.h \
+            -Dsonar.coverageReportPaths=build/sonar/coverage.xml
+
+      - name: Sonar scan skipped (no token)
+        if: env.HAS_SONAR_TOKEN != 'true'
+        run: echo "SONAR_TOKEN ausente; scan pulado (configure o segredo para habilitar)."
